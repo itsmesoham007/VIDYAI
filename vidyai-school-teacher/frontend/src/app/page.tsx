@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Sparkles, 
   GraduationCap, 
@@ -28,6 +28,9 @@ import {
   BookCheck
 } from 'lucide-react';
 import { IntroVideoSplash } from '@/components/IntroVideoSplash';
+import { AuthScreen } from '@/components/AuthScreen';
+import { StandardSelectionScreen } from '@/components/StandardSelectionScreen';
+import { UserProfileBadge } from '@/components/UserProfileBadge';
 import { GradeSelectorModal } from '@/components/GradeSelectorModal';
 import { StudentLoginModal } from '@/components/StudentLoginModal';
 import { GsebBooksModal } from '@/components/GsebBooksModal';
@@ -48,6 +51,17 @@ import { TestCenter } from '@/components/TestCenter';
 import { PrimaryJuniorUI } from '@/components/PrimaryJuniorUI';
 import { SeniorAcademicUI } from '@/components/SeniorAcademicUI';
 import { api } from '@/lib/api';
+import {
+  auth,
+  isFirebaseConfigured,
+  onAuthStateChanged,
+  signOut,
+  saveUserProfile,
+  loadSavedUserProfile,
+  clearUserProfile,
+  buildProfileFromFirebaseUser,
+  VidyaUserProfile
+} from '@/lib/firebase';
 
 // Core GSEB English Medium Subject Mapping per Standard
 function getGsebSubjects(g: number): string[] {
@@ -70,7 +84,10 @@ export default function Home() {
   const [curriculumTopics, setCurriculumTopics] = useState<string[]>([]);
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
 
-  // Student Profile & Onboarding State
+  // Auth & Student Profile State
+  const [authUser, setAuthUser] = useState<VidyaUserProfile | null>(null);
+  const [authLoading, setAuthLoading] = useState<boolean>(true);
+  const [needsStandardSelection, setNeedsStandardSelection] = useState<boolean>(false);
   const [studentName, setStudentName] = useState<string>('');
   const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(false);
 
@@ -84,7 +101,7 @@ export default function Home() {
   const [isBooksModalOpen, setIsBooksModalOpen] = useState<boolean>(false);
   const [chatInitialPrompt, setChatInitialPrompt] = useState<string>('');
   const [isFirstVisit, setIsFirstVisit] = useState<boolean>(false);
-  const [showIntro, setShowIntro] = useState<boolean>(true);
+  const [showIntro, setShowIntro] = useState<boolean>(false);
 
   // Exact GSEB English Medium textbook counts per Standard
   const getStandardBookCount = (g: number): number => {
@@ -215,55 +232,133 @@ export default function Home() {
   };
 
 
-  // Onboarding Gate: First check if user has entered student name & standard
+  const explicitAuthRef = useRef<boolean>(false);
+
+  // Auth & Onboarding Gate: Check persisted/Firebase sign-in state before Standard Selection
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      if (window.innerWidth < 768) {
-        setIsSidebarOpen(false);
+    if (typeof window === 'undefined') return;
+    if (window.innerWidth < 768) {
+      setIsSidebarOpen(false);
+    }
+
+    const applySavedProfile = (profile: VidyaUserProfile) => {
+      setAuthUser(profile);
+      const displayName = profile.name && profile.name !== 'Guest Student' ? profile.name : '';
+      setStudentName(displayName);
+      if (profile.selectedStandard && profile.selectedStandard >= 1 && profile.selectedStandard <= 12) {
+        setGrade(profile.selectedStandard);
+        const subs = getGsebSubjects(profile.selectedStandard);
+        setAvailableSubjects(subs);
+        setSubject(subs.includes('Social Science') ? 'Social Science' : subs[0]);
+        if (!explicitAuthRef.current) {
+          setNeedsStandardSelection(false);
+        }
+      } else {
+        setNeedsStandardSelection(true);
       }
-      try {
-        const savedName = localStorage.getItem('vidyai_student_name');
-        const savedStd = localStorage.getItem('vidyai_standard');
+    };
 
-        if (savedName) {
-          const lower = savedName.toLowerCase().trim();
-          if (lower === 'soham' || lower === 'sohamrajpurohit' || lower === 'rajpurohit' || lower === 'student' || lower === 'aarav patel') {
-            localStorage.removeItem('vidyai_student_name');
-            setStudentName('');
-          } else {
-            setStudentName(savedName);
-          }
-        }
+    const existing = loadSavedUserProfile();
 
-        if (savedStd) {
-          const parsed = parseInt(savedStd, 10);
-          if (parsed >= 1 && parsed <= 12) {
-            setGrade(parsed);
-            const subs = getGsebSubjects(parsed);
-            setAvailableSubjects(subs);
-            setSubject(subs.includes('Social Science') ? 'Social Science' : subs[0]);
-          }
-        }
-
-        // Check if cinematic intro was already seen in this session
-        const introSeen = sessionStorage.getItem('vidyai_intro_seen');
-        if (introSeen === 'true') {
-          setShowIntro(false);
-          if (!savedStd) {
-            setIsFirstVisit(true);
-            setIsLoginModalOpen(true);
-          }
+    if (isFirebaseConfigured && auth) {
+      const unsubscribe = onAuthStateChanged(auth, (fbUser) => {
+        if (fbUser) {
+          const latestSaved = loadSavedUserProfile();
+          const preservedName =
+            latestSaved && latestSaved.uid === fbUser.uid ? latestSaved.name : undefined;
+          const profile = buildProfileFromFirebaseUser(fbUser, latestSaved, preservedName);
+          saveUserProfile(profile);
+          applySavedProfile(profile);
+        } else if (existing && existing.isGuest) {
+          applySavedProfile(existing);
         } else {
-          setShowIntro(true);
-          if (!savedStd) {
-            setIsFirstVisit(true);
-          }
+          setAuthUser(null);
+          setNeedsStandardSelection(false);
         }
-      } catch (e) {
-        console.error(e);
+        setAuthLoading(false);
+      });
+      return () => unsubscribe();
+    } else {
+      if (existing) {
+        applySavedProfile(existing);
+      } else {
+        setAuthUser(null);
+        setNeedsStandardSelection(false);
       }
+      setAuthLoading(false);
     }
   }, []);
+
+  const handleAuthSuccess = (profile: VidyaUserProfile) => {
+    explicitAuthRef.current = true;
+    const existing = loadSavedUserProfile();
+    const merged: VidyaUserProfile = {
+      ...profile,
+      selectedStandard:
+        existing && existing.uid === profile.uid ? existing.selectedStandard : null,
+    };
+    saveUserProfile(merged);
+    setAuthUser(merged);
+    const displayName = merged.name && merged.name !== 'Guest Student' ? merged.name : '';
+    setStudentName(displayName);
+    // Automatically transition to the Standard Selection screen after sign-in / sign-up
+    setNeedsStandardSelection(true);
+  };
+
+  const handleStandardScreenComplete = (selectedStd: number, displayName: string) => {
+    explicitAuthRef.current = false;
+    setGrade(selectedStd);
+    const cleanName = displayName && displayName !== 'Guest Student' ? displayName.trim() : '';
+    setStudentName(cleanName);
+
+    const validSubjs = getGsebSubjects(selectedStd);
+    if (!validSubjs.includes(subject)) {
+      setSubject(validSubjs[0]);
+    }
+
+    if (authUser) {
+      const updatedProfile: VidyaUserProfile = {
+        ...authUser,
+        name: displayName.trim() || authUser.name || 'Guest Student',
+        selectedStandard: selectedStd,
+      };
+      saveUserProfile(updatedProfile);
+      setAuthUser(updatedProfile);
+    }
+
+    setNeedsStandardSelection(false);
+    setIsFirstVisit(false);
+    setIsLoginModalOpen(false);
+    setIsGradeModalOpen(false);
+
+    // Play cinematic intro once per session if not yet seen
+    try {
+      const introSeen = sessionStorage.getItem('vidyai_intro_seen');
+      if (introSeen !== 'true') {
+        setShowIntro(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleSignOut = async () => {
+    explicitAuthRef.current = false;
+    try {
+      if (isFirebaseConfigured && auth) {
+        await signOut(auth);
+      }
+    } catch (e) {
+      console.warn('Firebase signOut error:', e);
+    }
+    clearUserProfile();
+    setAuthUser(null);
+    setStudentName('');
+    setNeedsStandardSelection(false);
+    setIsLoginModalOpen(false);
+    setIsGradeModalOpen(false);
+    setShowIntro(false);
+  };
 
   const handleIntroFinish = () => {
     setShowIntro(false);
@@ -271,12 +366,6 @@ export default function Home() {
       sessionStorage.setItem('vidyai_intro_seen', 'true');
     } catch {
       // ignore storage errors
-    }
-
-    const savedStd = localStorage.getItem('vidyai_standard');
-    if (!savedStd) {
-      setIsFirstVisit(true);
-      setIsLoginModalOpen(true);
     }
   };
 
@@ -310,6 +399,15 @@ export default function Home() {
     if (newName !== undefined) {
       setStudentName(newName);
     }
+    if (authUser) {
+      const updatedProfile: VidyaUserProfile = {
+        ...authUser,
+        name: newName !== undefined && newName.trim() ? newName.trim() : authUser.name,
+        selectedStandard: newGrade,
+      };
+      saveUserProfile(updatedProfile);
+      setAuthUser(updatedProfile);
+    }
     const validSubjs = getGsebSubjects(newGrade);
     if (!validSubjs.includes(subject)) {
       setSubject(validSubjs[0]);
@@ -321,6 +419,15 @@ export default function Home() {
   const handleStudentLoginComplete = (newName: string, newGrade: number) => {
     setStudentName(newName);
     setGrade(newGrade);
+    if (authUser) {
+      const updatedProfile: VidyaUserProfile = {
+        ...authUser,
+        name: newName.trim() || authUser.name,
+        selectedStandard: newGrade,
+      };
+      saveUserProfile(updatedProfile);
+      setAuthUser(updatedProfile);
+    }
     const validSubjs = getGsebSubjects(newGrade);
     if (!validSubjs.includes(subject)) {
       setSubject(validSubjs[0]);
@@ -406,6 +513,33 @@ export default function Home() {
       setIsSidebarOpen(false);
     }
   };
+
+  // Route / State Guard 1: Checking saved session / Firebase auth state
+  if (authLoading) {
+    return (
+      <div className="h-screen h-[100dvh] w-full flex flex-col items-center justify-center bg-[#FAF9F5] text-[#1F1E1D] gap-4">
+        <VidyAILogo size="lg" animated={true} />
+        <p className="text-xs font-semibold text-[#6B6862]">Loading your VidyAI profile...</p>
+      </div>
+    );
+  }
+
+  // Route / State Guard 2: Block Standard Selection & Dashboard until signed in
+  if (!authUser) {
+    return <AuthScreen onAuthSuccess={handleAuthSuccess} />;
+  }
+
+  // Route / State Guard 3: Dedicated Standard Selection screen right after sign-in / sign-up
+  if (needsStandardSelection) {
+    return (
+      <StandardSelectionScreen
+        user={authUser}
+        currentGrade={grade}
+        onSelectStandard={handleStandardScreenComplete}
+        onSignOut={handleSignOut}
+      />
+    );
+  }
 
   return (
     <div className="h-screen h-[100dvh] w-full flex bg-[#FAF9F5] text-[#1F1E1D] overflow-hidden antialiased">
@@ -764,27 +898,38 @@ export default function Home() {
             <div className="flex items-center justify-between">
               <div 
                 onClick={() => setIsLoginModalOpen(true)}
-                className="flex items-center gap-2.5 cursor-pointer hover:opacity-85 transition-opacity"
+                className="flex items-center gap-2.5 cursor-pointer hover:opacity-85 transition-opacity min-w-0"
                 title="Edit Student Profile & Standard"
               >
-                <div className="w-8 h-8 rounded-full bg-[#C96442] text-white flex items-center justify-center text-xs font-bold shadow-xs">
-                  {studentName ? studentName.charAt(0).toUpperCase() : `S${grade}`}
-                </div>
+                {authUser.photoURL ? (
+                  <img
+                    src={authUser.photoURL}
+                    alt={authUser.name}
+                    className="w-8 h-8 rounded-full object-cover border border-[#E5E3DC] shadow-xs shrink-0"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <div className="w-8 h-8 rounded-full bg-[#C96442] text-white flex items-center justify-center text-xs font-bold shadow-xs shrink-0">
+                    {studentName ? studentName.charAt(0).toUpperCase() : authUser.name ? authUser.name.charAt(0).toUpperCase() : `S${grade}`}
+                  </div>
+                )}
                 <div className="overflow-hidden">
                   <p className="text-xs font-bold text-[#1F1E1D] truncate max-w-[125px]">
-                    {studentName || 'GSEB Student'}
+                    {studentName || authUser.name || 'GSEB Student'}
                   </p>
-                  <p className="text-[10px] text-[#6B6862]">Class {grade} • English Med</p>
+                  <p className="text-[10px] text-[#6B6862] truncate">
+                    Class {grade} • {authUser.isGuest ? 'Guest' : 'English Med'}
+                  </p>
                 </div>
               </div>
 
               <button
                 onClick={() => {
-                  setIsLoginModalOpen(true);
+                  setNeedsStandardSelection(true);
                   closeMobileSidebar();
                 }}
-                className="p-1.5 rounded-xl hover:bg-[#E5E3DC] text-[#6B6862] hover:text-[#C96442] transition-colors"
-                title="Switch Student or Standard"
+                className="p-1.5 rounded-xl hover:bg-[#E5E3DC] text-[#6B6862] hover:text-[#C96442] transition-colors shrink-0"
+                title="Switch Standard"
               >
                 <GraduationCap className="w-4 h-4 text-[#C96442]" />
               </button>
@@ -877,34 +1022,21 @@ export default function Home() {
           <div className="flex items-center gap-2 flex-shrink-0">
             <button
               onClick={() => setIsQuizOpen(true)}
-              className="px-2.5 py-1 text-xs font-bold rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition-colors hidden sm:flex items-center gap-1 shadow-2xs"
+              className="px-2.5 py-1 text-xs font-bold rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition-colors hidden lg:flex items-center gap-1 shadow-2xs"
             >
               <GraduationCap className="w-3.5 h-3.5 text-emerald-600" />
               <span>Quiz</span>
             </button>
 
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setIsLoginModalOpen(true)}
-                className="px-2.5 py-1 text-xs font-bold rounded-lg bg-[#FBF0EB] text-[#C96442] border border-[#C96442]/20 hover:bg-[#F5E6DF] transition-colors flex items-center gap-1 shadow-2xs"
-                title="Edit student profile and standard"
-              >
-                <span>Class {grade}</span>
-                {studentName && <span className="text-[10px] text-[#8C827A] hidden md:inline">({studentName})</span>}
-              </button>
-              {studentName && (
-                <button
-                  onClick={() => {
-                    try { localStorage.removeItem('vidyai_student_name'); } catch {}
-                    setStudentName('');
-                  }}
-                  className="px-1.5 py-1 text-[11px] font-bold text-[#8C827A] hover:text-rose-600 rounded-md hover:bg-rose-50 transition-colors"
-                  title="Clear name (switch to guest scholar)"
-                >
-                  ✕
-                </button>
-              )}
-            </div>
+            <button
+              onClick={() => setNeedsStandardSelection(true)}
+              className="px-2.5 py-1.5 text-xs font-bold rounded-xl bg-[#FBF0EB] text-[#C96442] border border-[#C96442]/20 hover:bg-[#F5E6DF] transition-colors flex items-center gap-1 shadow-2xs"
+              title="Change Standard (Class 1–12)"
+            >
+              <span>Class {grade}</span>
+            </button>
+
+            <UserProfileBadge user={authUser} onSignOut={handleSignOut} compact={true} />
           </div>
         </header>
 

@@ -545,17 +545,24 @@ export const api = {
     );
   },
 
-  async getGsebBooks(grade?: number): Promise<{ total_books: number; books: GsebBook[] }> {
-    try {
-      const url = grade
-        ? `${getApiBase()}/api/gseb/books?grade=${grade}&standard=${grade}`
-        : `${getApiBase()}/api/gseb/books`;
-      const res = await fetch(url, { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP error ${res.status}`);
-      return await res.json();
-    } catch {
-      return { total_books: 0, books: [] };
+  async getGsebBooks(grade?: number): Promise<{ total_books: number; books: GsebBook[]; error?: string }> {
+    const url = grade
+      ? `${getApiBase()}/api/gseb/books?grade=${grade}&standard=${grade}`
+      : `${getApiBase()}/api/gseb/books`;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP error ${res.status}`);
+        return await res.json();
+      } catch (err: any) {
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 1200));
+          continue;
+        }
+        return { total_books: 0, books: [], error: err?.message || 'Backend unavailable' };
+      }
     }
+    return { total_books: 0, books: [] };
   },
 
   async downloadGsebBooks(): Promise<any> {

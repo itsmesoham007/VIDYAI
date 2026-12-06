@@ -258,6 +258,21 @@ export const GsebBooksModal: React.FC<GsebBooksModalProps> = ({
               <Loader2 className="w-8 h-8 text-[#C96442] animate-spin mx-auto" />
               <p className="text-xs text-[#6B6862]">Loading GSEB Standard {activeGrade} Textbooks...</p>
             </div>
+          ) : books.length === 0 ? (
+            <div className="py-16 text-center space-y-3">
+              <p className="text-[#1F1E1D] font-semibold text-sm">
+                Could not load Standard {activeGrade} textbooks right now.
+              </p>
+              <p className="text-xs text-[#6B6862] max-w-md mx-auto">
+                The textbook server may still be waking up or restarting. Click below to retry loading Standard {activeGrade} textbooks.
+              </p>
+              <button
+                onClick={loadBooks}
+                className="px-4 py-2 rounded-xl bg-[#C96442] text-white text-xs font-bold shadow-xs hover:bg-[#B55535] transition-colors"
+              >
+                Retry Loading Standard {activeGrade} Books
+              </button>
+            </div>
           ) : filteredBooks.length === 0 ? (
             <div className="py-16 text-center space-y-2">
               <p className="text-[#6B6862] text-sm">No textbooks found matching your filter in Standard {activeGrade}.</p>
