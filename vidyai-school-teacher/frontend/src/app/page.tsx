@@ -2,19 +2,12 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { 
-  Sparkles, 
   GraduationCap, 
   BookOpen, 
-  Layers, 
-  Camera, 
-  PenTool, 
   MessageSquare, 
   PanelLeftClose, 
   PanelLeftOpen, 
   Plus, 
-  ChevronRight,
-  Compass,
-  CheckCircle2,
   History,
   Trash2,
   X,
@@ -25,31 +18,23 @@ import {
   Play,
   Heart,
   Code2,
-  BookCheck
 } from 'lucide-react';
 import { IntroVideoSplash } from '@/components/IntroVideoSplash';
 import { AuthScreen } from '@/components/AuthScreen';
 import { StandardSelectionScreen } from '@/components/StandardSelectionScreen';
 import { UserProfileBadge } from '@/components/UserProfileBadge';
-import { GradeSelectorModal } from '@/components/GradeSelectorModal';
-import { StudentLoginModal } from '@/components/StudentLoginModal';
-import { GsebBooksModal } from '@/components/GsebBooksModal';
-import { QuizModal } from '@/components/QuizModal';
 import { FlashcardsModal } from '@/components/FlashcardsModal';
 import { DoubtPhotoUpload } from '@/components/DoubtPhotoUpload';
 import { WhiteboardModal } from '@/components/WhiteboardModal';
 import { SocraticHintBar } from '@/components/SocraticHintBar';
 import { ChatWrapper } from '@/components/ChatWrapper';
-import { GradeSelector } from '@/components/GradeSelector';
+import { BooksAndSwadhyayHub } from '@/components/BooksAndSwadhyayHub';
 import { VidyAIChatHistory, ChatSession } from '@/lib/chatHistory';
 import { VidyAILogo } from '@/components/VidyAILogo';
 import { StudentDashboard } from '@/components/StudentDashboard';
 import { StudyNotebook } from '@/components/StudyNotebook';
 import { GsebPapersHub } from '@/components/GsebPapersHub';
 import { TestCenter } from '@/components/TestCenter';
-
-import { PrimaryJuniorUI } from '@/components/PrimaryJuniorUI';
-import { SeniorAcademicUI } from '@/components/SeniorAcademicUI';
 import { api } from '@/lib/api';
 import {
   auth,
@@ -72,7 +57,7 @@ function getGsebSubjects(g: number): string[] {
   return ['Physics', 'Chemistry', 'Biology', 'Mathematics', 'English', 'Computer Studies'];
 }
 
-export type PortalViewMode = 'chat' | 'dashboard' | 'notebook' | 'papers' | 'test_center' | 'classroom';
+export type PortalViewMode = 'chat' | 'books' | 'dashboard' | 'notebook' | 'papers' | 'test_center';
 
 export default function Home() {
   const [viewMode, setViewMode] = useState<PortalViewMode>('chat');
@@ -89,42 +74,14 @@ export default function Home() {
   const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [needsStandardSelection, setNeedsStandardSelection] = useState<boolean>(false);
   const [studentName, setStudentName] = useState<string>('');
-  const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(false);
 
-  // Modals state
-  const [isGradeModalOpen, setIsGradeModalOpen] = useState<boolean>(false);
-  const [isQuizOpen, setIsQuizOpen] = useState<boolean>(false);
+  // Focused study tool modals inside Chat & Tests
   const [isDoubtOpen, setIsDoubtOpen] = useState<boolean>(false);
   const [isHintBarOpen, setIsHintBarOpen] = useState<boolean>(false);
   const [isWhiteboardOpen, setIsWhiteboardOpen] = useState<boolean>(false);
   const [isFlashcardsOpen, setIsFlashcardsOpen] = useState<boolean>(false);
-  const [isBooksModalOpen, setIsBooksModalOpen] = useState<boolean>(false);
   const [chatInitialPrompt, setChatInitialPrompt] = useState<string>('');
-  const [isFirstVisit, setIsFirstVisit] = useState<boolean>(false);
   const [showIntro, setShowIntro] = useState<boolean>(false);
-
-  // Exact GSEB English Medium textbook counts per Standard
-  const getStandardBookCount = (g: number): number => {
-    if (g <= 2) return 7;
-    if (g <= 5) return 8;
-    if (g <= 8) return 12;
-    if (g <= 10) return 14;
-    return 28;
-  };
-
-  const [standardBookCount, setStandardBookCount] = useState<number>(() => getStandardBookCount(grade));
-
-  useEffect(() => {
-    api.getGsebBooks(grade).then(res => {
-      if (res && res.total_books > 0) {
-        setStandardBookCount(res.total_books);
-      } else {
-        setStandardBookCount(getStandardBookCount(grade));
-      }
-    }).catch(() => {
-      setStandardBookCount(getStandardBookCount(grade));
-    });
-  }, [grade]);
 
   // Chat History Engine State (vidyai_chat_sessions_v1)
   const [chatHistoryEngine, setChatHistoryEngine] = useState<VidyAIChatHistory | null>(null);
@@ -327,9 +284,6 @@ export default function Home() {
     }
 
     setNeedsStandardSelection(false);
-    setIsFirstVisit(false);
-    setIsLoginModalOpen(false);
-    setIsGradeModalOpen(false);
 
     // Play cinematic intro once per session if not yet seen
     try {
@@ -355,8 +309,6 @@ export default function Home() {
     setAuthUser(null);
     setStudentName('');
     setNeedsStandardSelection(false);
-    setIsLoginModalOpen(false);
-    setIsGradeModalOpen(false);
     setShowIntro(false);
   };
 
@@ -412,29 +364,6 @@ export default function Home() {
     if (!validSubjs.includes(subject)) {
       setSubject(validSubjs[0]);
     }
-    setIsGradeModalOpen(false);
-    setIsFirstVisit(false);
-  };
-
-  const handleStudentLoginComplete = (newName: string, newGrade: number) => {
-    setStudentName(newName);
-    setGrade(newGrade);
-    if (authUser) {
-      const updatedProfile: VidyaUserProfile = {
-        ...authUser,
-        name: newName.trim() || authUser.name,
-        selectedStandard: newGrade,
-      };
-      saveUserProfile(updatedProfile);
-      setAuthUser(updatedProfile);
-    }
-    const validSubjs = getGsebSubjects(newGrade);
-    if (!validSubjs.includes(subject)) {
-      setSubject(validSubjs[0]);
-    }
-    setIsLoginModalOpen(false);
-    setIsGradeModalOpen(false);
-    setIsFirstVisit(false);
   };
 
   const handleSelectBook = (selectedGrade: number, selectedSubject: string) => {
@@ -445,13 +374,6 @@ export default function Home() {
     } else {
       setSubject(validSubjs[0]);
     }
-  };
-
-  const handleAskChapter = (selectedGrade: number, selectedSubject: string, chapterTitle: string, chapterNo?: number) => {
-    handleSelectBook(selectedGrade, selectedSubject);
-    const prompt = `Can you explain Chapter ${chapterNo ? `${chapterNo}: ` : ''}"${chapterTitle}" from GSEB Standard ${selectedGrade} ${selectedSubject}? What are the core concepts, definitions, and GSEB exam points?`;
-    setChatInitialPrompt(prompt);
-    setViewMode('chat');
   };
 
   // High-yield topic shortcuts per grade tier
@@ -490,8 +412,6 @@ export default function Home() {
     ];
   };
 
-  const isPrimary = grade <= 5;
-
   const handleSaveToNotebook = async (title: string, content: string, noteSubject: string) => {
     try {
       const studentId = `stu_${(studentName || 'student').toLowerCase().replace(/\s+/g, '_')}`;
@@ -529,7 +449,7 @@ export default function Home() {
     return <AuthScreen onAuthSuccess={handleAuthSuccess} />;
   }
 
-  // Route / State Guard 3: Dedicated Standard Selection screen right after sign-in / sign-up
+  // Route / State Guard 3: Unified Standard Selection screen (with Back button when switching mid-session)
   if (needsStandardSelection) {
     return (
       <StandardSelectionScreen
@@ -537,6 +457,7 @@ export default function Home() {
         currentGrade={grade}
         onSelectStandard={handleStandardScreenComplete}
         onSignOut={handleSignOut}
+        onCancel={authUser.selectedStandard ? () => setNeedsStandardSelection(false) : undefined}
       />
     );
   }
@@ -552,25 +473,28 @@ export default function Home() {
         />
       )}
 
-      {/* 1. Claude Sleek Minimalist Sidebar (Collapsible & Mobile Drawer) */}
+      {/* 1. Claude-Style Minimalist Sidebar (Conversations, Active Standard, Profile) */}
       <aside
         className={`${
-          isSidebarOpen ? 'w-72 translate-x-0' : 'w-0 -translate-x-full md:translate-x-0'
+          isSidebarOpen ? 'w-68 translate-x-0' : 'w-0 -translate-x-full md:translate-x-0'
         } transition-all duration-300 ease-in-out bg-[#F3F1EC] border-r border-[#E5E3DC] flex flex-col justify-between overflow-hidden fixed md:relative inset-y-0 left-0 z-50 md:z-30 flex-shrink-0 select-none shadow-xl md:shadow-none`}
       >
-        <div className="w-72 flex flex-col h-full">
-          {/* Sidebar Top: Branding & Collapse Toggle */}
-          <div className="p-4 border-b border-[#E5E3DC] flex items-center justify-between">
+        <div className="w-68 flex flex-col h-full">
+          {/* Sidebar Top: Branding, Single Intro Trigger & Collapse */}
+          <div className="px-4 py-3 border-b border-[#E5E3DC] flex items-center justify-between">
             <VidyAILogo size="sm" showText={true} />
 
             <div className="flex items-center gap-1">
               <button
-                onClick={() => setShowIntro(true)}
+                onClick={() => {
+                  setShowIntro(true);
+                  closeMobileSidebar();
+                }}
                 className="px-2 py-1 rounded-lg text-[#6B6862] hover:text-[#C96442] hover:bg-[#EAE7DF] transition-colors flex items-center gap-1 text-[11px] font-semibold"
-                title="Replay Cinematic Intro Video"
+                title="Replay VidyAI Intro"
               >
                 <Play className="w-3 h-3 fill-[#C96442] text-[#C96442]" />
-                <span className="hidden sm:inline">Intro</span>
+                <span>Intro</span>
               </button>
 
               <button
@@ -584,22 +508,22 @@ export default function Home() {
           </div>
 
           {/* Active Standard Indicator Card */}
-          <div className="p-3 mx-3 mt-3 rounded-2xl bg-white border border-[#E5E3DC] shadow-xs">
-            <div className="flex items-center justify-between">
-              <div>
+          <div className="px-3 pt-3">
+            <div className="p-3 rounded-2xl bg-white border border-[#E5E3DC] shadow-2xs flex items-center justify-between gap-2">
+              <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
                   <span className="text-xs font-bold text-[#1F1E1D]">Standard {grade}</span>
                 </div>
-                <p className="text-[11px] text-[#6B6862] font-medium mt-0.5">{subject}</p>
+                <p className="text-[11px] text-[#6B6862] font-medium mt-0.5 truncate">{subject}</p>
               </div>
 
               <button
                 onClick={() => {
-                  setIsLoginModalOpen(true);
+                  setNeedsStandardSelection(true);
                   closeMobileSidebar();
                 }}
-                className="px-2.5 py-1 rounded-xl bg-[#F3F1EC] hover:bg-[#EAE7DF] text-[#C96442] text-xs font-bold transition-all"
+                className="px-2.5 py-1 rounded-xl bg-[#F3F1EC] hover:bg-[#EAE7DF] text-[#C96442] text-xs font-bold transition-all flex-shrink-0"
               >
                 Switch
               </button>
@@ -607,10 +531,10 @@ export default function Home() {
           </div>
 
           {/* Start New Conversation Button */}
-          <div className="px-3 pt-3">
+          <div className="px-3 pt-2.5 pb-2">
             <button
               onClick={handleStartNewConversation}
-              className="w-full py-2 px-3 rounded-xl bg-white hover:bg-[#FAF9F5] text-[#1F1E1D] border border-[#E5E3DC] hover:border-[#C96442]/40 text-xs font-semibold flex items-center justify-between shadow-xs transition-all group"
+              className="w-full py-2 px-3 rounded-xl bg-white hover:bg-[#FAF9F5] text-[#1F1E1D] border border-[#E5E3DC] hover:border-[#C96442]/40 text-xs font-semibold flex items-center justify-between shadow-2xs transition-all group"
             >
               <span className="flex items-center gap-2">
                 <Plus className="w-4 h-4 text-[#C96442]" />
@@ -620,177 +544,8 @@ export default function Home() {
             </button>
           </div>
 
-          {/* Navigation Items */}
-          <div className="p-3 space-y-1">
-            <button
-              onClick={() => {
-                setViewMode('chat');
-                closeMobileSidebar();
-              }}
-              className={`w-full py-2 px-3 rounded-xl text-xs font-medium flex items-center gap-2.5 transition-all ${
-                viewMode === 'chat'
-                  ? 'bg-white text-[#1F1E1D] border border-[#E5E3DC] shadow-xs font-bold'
-                  : 'text-[#6B6862] hover:text-[#1F1E1D] hover:bg-[#EAE7DF]'
-              }`}
-            >
-              <MessageSquare className="w-4 h-4 text-[#C96442]" />
-              <span>AI Classroom Chat</span>
-            </button>
-
-            <button
-              onClick={() => {
-                setViewMode('dashboard');
-                closeMobileSidebar();
-              }}
-              className={`w-full py-2 px-3 rounded-xl text-xs font-medium flex items-center gap-2.5 transition-all ${
-                viewMode === 'dashboard'
-                  ? 'bg-white text-[#1F1E1D] border border-[#E5E3DC] shadow-xs font-bold'
-                  : 'text-[#6B6862] hover:text-[#1F1E1D] hover:bg-[#EAE7DF]'
-              }`}
-            >
-              <BarChart3 className="w-4 h-4 text-[#C96442]" />
-              <span>Student Dashboard</span>
-            </button>
-
-            <button
-              onClick={() => {
-                setViewMode('notebook');
-                closeMobileSidebar();
-              }}
-              className={`w-full py-2 px-3 rounded-xl text-xs font-medium flex items-center gap-2.5 transition-all ${
-                viewMode === 'notebook'
-                  ? 'bg-white text-[#1F1E1D] border border-[#E5E3DC] shadow-xs font-bold'
-                  : 'text-[#6B6862] hover:text-[#1F1E1D] hover:bg-[#EAE7DF]'
-              }`}
-            >
-              <Bookmark className="w-4 h-4 text-[#C96442]" />
-              <span>Study Notebook & Formulas</span>
-            </button>
-
-            <button
-              onClick={() => {
-                setViewMode('papers');
-                closeMobileSidebar();
-              }}
-              className={`w-full py-2 px-3 rounded-xl text-xs font-medium flex items-center gap-2.5 transition-all ${
-                viewMode === 'papers'
-                  ? 'bg-white text-[#1F1E1D] border border-[#E5E3DC] shadow-xs font-bold'
-                  : 'text-[#6B6862] hover:text-[#1F1E1D] hover:bg-[#EAE7DF]'
-              }`}
-            >
-              <FileText className="w-4 h-4 text-indigo-600" />
-              <span>GSEB Past Papers & Blueprints</span>
-            </button>
-
-            <button
-              onClick={() => {
-                setViewMode('test_center');
-                closeMobileSidebar();
-              }}
-              className={`w-full py-2 px-3 rounded-xl text-xs font-medium flex items-center gap-2.5 transition-all ${
-                viewMode === 'test_center'
-                  ? 'bg-white text-[#1F1E1D] border border-[#E5E3DC] shadow-xs font-bold'
-                  : 'text-[#6B6862] hover:text-[#1F1E1D] hover:bg-[#EAE7DF]'
-              }`}
-            >
-              <Award className="w-4 h-4 text-emerald-600" />
-              <span>Timed Exam & Test Center</span>
-            </button>
-
-            <button
-              onClick={() => {
-                setIsBooksModalOpen(true);
-                closeMobileSidebar();
-              }}
-              className="w-full py-2 px-3 rounded-xl text-xs font-medium text-[#6B6862] hover:text-[#1F1E1D] hover:bg-[#EAE7DF] flex items-center justify-between transition-all"
-            >
-              <span className="flex items-center gap-2.5">
-                <BookOpen className="w-4 h-4 text-[#C96442]" />
-                <span>Std {grade} Textbooks</span>
-              </span>
-              <span className="text-[10px] bg-[#C96442]/10 text-[#C96442] px-2 py-0.5 rounded-full font-bold">
-                {standardBookCount} Books
-              </span>
-            </button>
-
-            <button
-              onClick={() => {
-                setIsQuizOpen(true);
-                closeMobileSidebar();
-              }}
-              className="w-full py-2 px-3 rounded-xl text-xs font-medium text-[#6B6862] hover:text-[#1F1E1D] hover:bg-[#EAE7DF] flex items-center gap-2.5 transition-all"
-            >
-              <GraduationCap className="w-4 h-4 text-emerald-600" />
-              <span>Interactive Quizzes</span>
-            </button>
-
-            <button
-              onClick={() => {
-                setIsFlashcardsOpen(true);
-                closeMobileSidebar();
-              }}
-              className="w-full py-2 px-3 rounded-xl text-xs font-medium text-[#6B6862] hover:text-[#1F1E1D] hover:bg-[#EAE7DF] flex items-center gap-2.5 transition-all"
-            >
-              <Layers className="w-4 h-4 text-indigo-600" />
-              <span>Revision Flashcards</span>
-            </button>
-
-            <button
-              onClick={() => {
-                setIsWhiteboardOpen(true);
-                closeMobileSidebar();
-              }}
-              className="w-full py-2 px-3 rounded-xl text-xs font-medium text-[#6B6862] hover:text-[#1F1E1D] hover:bg-[#EAE7DF] flex items-center gap-2.5 transition-all"
-            >
-              <PenTool className="w-4 h-4 text-cyan-600" />
-              <span>Whiteboard</span>
-            </button>
-
-            <button
-              onClick={() => {
-                setIsDoubtOpen(true);
-                closeMobileSidebar();
-              }}
-              className="w-full py-2 px-3 rounded-xl text-xs font-medium text-[#6B6862] hover:text-[#1F1E1D] hover:bg-[#EAE7DF] flex items-center gap-2.5 transition-all"
-            >
-              <Camera className="w-4 h-4 text-rose-600" />
-              <span>Doubt Photo Upload</span>
-            </button>
-
-            <button
-              onClick={() => {
-                setShowIntro(true);
-                closeMobileSidebar();
-              }}
-              className="w-full py-2 px-3 rounded-xl text-xs font-medium text-[#6B6862] hover:text-[#C96442] hover:bg-[#EAE7DF] flex items-center justify-between transition-all"
-            >
-              <span className="flex items-center gap-2.5">
-                <Play className="w-4 h-4 fill-[#C96442] text-[#C96442]" />
-                <span>Replay Intro Video</span>
-              </span>
-              <span className="text-[10px] bg-[#C96442]/10 text-[#C96442] px-1.5 py-0.5 rounded-md font-bold">
-                Cinematic
-              </span>
-            </button>
-
-            <button
-              onClick={() => {
-                setViewMode('classroom');
-                closeMobileSidebar();
-              }}
-              className={`w-full py-2 px-3 rounded-xl text-xs font-medium flex items-center gap-2.5 transition-all ${
-                viewMode === 'classroom'
-                  ? 'bg-white text-[#1F1E1D] border border-[#E5E3DC] shadow-xs font-bold'
-                  : 'text-[#6B6862] hover:text-[#1F1E1D] hover:bg-[#EAE7DF]'
-              }`}
-            >
-              <Compass className="w-4 h-4 text-amber-600" />
-              <span>Classroom Workspace</span>
-            </button>
-          </div>
-
-          {/* Middle Scrollable Section: Chat History & High-Yield Topics */}
-          <div className="flex-1 overflow-y-auto px-3 py-2 space-y-4">
+          {/* Middle Scrollable Section: Recent Chats & Topic Shortcuts */}
+          <div className="flex-1 overflow-y-auto px-3 py-1 space-y-4">
             
             {/* Chat History List */}
             <div className="space-y-1.5">
@@ -818,7 +573,7 @@ export default function Home() {
               </div>
 
               {chatSessions.length === 0 ? (
-                <div className="px-3 py-2 text-[11px] text-[#9E9488] bg-white rounded-xl border border-dashed border-[#E5E3DC]">
+                <div className="px-3 py-2.5 text-[11px] text-[#9E9488] bg-white rounded-xl border border-dashed border-[#E5E3DC]">
                   No past conversations yet.
                 </div>
               ) : (
@@ -832,7 +587,7 @@ export default function Home() {
                         onClick={() => handleSelectSession(session.id)}
                         className={`history-item group w-full py-1.5 px-2.5 rounded-xl text-left cursor-pointer transition-all flex items-center justify-between gap-1.5 ${
                           isActive
-                            ? 'active bg-white text-[#1F1E1D] border border-[#E5E3DC] shadow-xs font-bold'
+                            ? 'active bg-white text-[#1F1E1D] border border-[#E5E3DC] shadow-2xs font-bold'
                             : 'text-[#6B6862] hover:text-[#1F1E1D] hover:bg-[#EAE7DF]'
                         }`}
                       >
@@ -861,7 +616,7 @@ export default function Home() {
 
             {/* High-Yield GSEB Topic Shortcuts */}
             <div className="space-y-1 pt-2 border-t border-[#E5E3DC]/70">
-              <p className="px-2 text-[10px] font-bold text-[#949088] uppercase tracking-wider mb-1.5">
+              <p className="px-2 text-[10px] font-bold text-[#949088] uppercase tracking-wider mb-1">
                 Standard {grade} Topics
               </p>
               {getRecentTopics().map((t, idx) => (
@@ -880,41 +635,24 @@ export default function Home() {
             </div>
           </div>
 
-          {/* Sidebar Bottom: Student Profile & Switch Standard */}
-          <div className="p-3 border-t border-[#E5E3DC] bg-[#EFECE5]">
-            {/* Replay Intro Button for School Demo */}
-            <button
-              onClick={() => {
-                setShowIntro(true);
-                closeMobileSidebar();
-              }}
-              className="w-full mb-2.5 py-1.5 px-3 rounded-xl bg-white hover:bg-[#FAF9F5] border border-[#E5E3DC] text-[#C96442] hover:text-[#B35334] flex items-center justify-center gap-1.5 text-xs font-bold shadow-2xs transition-all active:scale-98"
-              title="Replay Cinematic Intro Video for School Demo"
-            >
-              <Play className="w-3.5 h-3.5 fill-[#C96442] text-[#C96442]" />
-              <span>▶ Replay Intro</span>
-            </button>
-
-            <div className="flex items-center justify-between">
-              <div 
-                onClick={() => setIsLoginModalOpen(true)}
-                className="flex items-center gap-2.5 cursor-pointer hover:opacity-85 transition-opacity min-w-0"
-                title="Edit Student Profile & Standard"
-              >
+          {/* Sidebar Bottom: Compact Student Profile */}
+          <div className="p-3 border-t border-[#E5E3DC] bg-[#EFECE5]/80">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
                 {authUser.photoURL ? (
                   <img
                     src={authUser.photoURL}
                     alt={authUser.name}
-                    className="w-8 h-8 rounded-full object-cover border border-[#E5E3DC] shadow-xs shrink-0"
+                    className="w-8 h-8 rounded-full object-cover border border-[#E5E3DC] shadow-2xs shrink-0"
                     referrerPolicy="no-referrer"
                   />
                 ) : (
-                  <div className="w-8 h-8 rounded-full bg-[#C96442] text-white flex items-center justify-center text-xs font-bold shadow-xs shrink-0">
+                  <div className="w-8 h-8 rounded-full bg-[#C96442] text-white flex items-center justify-center text-xs font-bold shadow-2xs shrink-0">
                     {studentName ? studentName.charAt(0).toUpperCase() : authUser.name ? authUser.name.charAt(0).toUpperCase() : `S${grade}`}
                   </div>
                 )}
                 <div className="overflow-hidden">
-                  <p className="text-xs font-bold text-[#1F1E1D] truncate max-w-[125px]">
+                  <p className="text-xs font-bold text-[#1F1E1D] truncate max-w-[130px]">
                     {studentName || authUser.name || 'GSEB Student'}
                   </p>
                   <p className="text-[10px] text-[#6B6862] truncate">
@@ -934,9 +672,6 @@ export default function Home() {
                 <GraduationCap className="w-4 h-4 text-[#C96442]" />
               </button>
             </div>
-            <p className="text-[10px] text-[#949088] text-center pt-2 border-t border-[#E5E3DC]/60 mt-2">
-              Created & Developed by <strong className="text-[#6B6862]">Soham Rajpurohit</strong>
-            </p>
           </div>
         </div>
       </aside>
@@ -944,7 +679,7 @@ export default function Home() {
       {/* 2. Main Canvas */}
       <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden relative">
         
-        {/* Top Portal Navigation Header Bar */}
+        {/* Clean Single Top Workspace Header */}
         <header className="bg-white border-b border-[#E5E3DC] px-2.5 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 z-30 shadow-2xs">
           <div className="flex items-center flex-wrap gap-1 min-w-0">
             {!isSidebarOpen && (
@@ -954,31 +689,44 @@ export default function Home() {
                 title="Open sidebar"
               >
                 <PanelLeftOpen className="w-3.5 h-3.5" />
-                <span className="text-[11px] font-bold text-[#1F1E1D]">Std {grade}</span>
+                <span className="text-[11px] font-bold text-[#1F1E1D]">Chats</span>
               </button>
             )}
 
             <button
               onClick={() => setViewMode('chat')}
-              className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1 whitespace-nowrap shrink-0 ${
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 viewMode === 'chat'
-                  ? 'bg-[#C96442] text-white shadow-xs'
+                  ? 'bg-[#C96442] text-white shadow-2xs'
                   : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] border border-[#E5E3DC]'
               }`}
-              title="AI Classroom"
+              title="AI Tutor Classroom"
             >
               <MessageSquare className="w-3.5 h-3.5" />
-              <span>Classroom</span>
+              <span>AI Tutor</span>
+            </button>
+
+            <button
+              onClick={() => setViewMode('books')}
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                viewMode === 'books'
+                  ? 'bg-[#C96442] text-white shadow-2xs'
+                  : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] border border-[#E5E3DC]'
+              }`}
+              title="Textbooks, Solved Swadhyay PDFs & Homework Solver"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>Books</span>
             </button>
 
             <button
               onClick={() => setViewMode('dashboard')}
-              className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1 whitespace-nowrap shrink-0 ${
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 viewMode === 'dashboard'
-                  ? 'bg-[#C96442] text-white shadow-xs'
+                  ? 'bg-[#C96442] text-white shadow-2xs'
                   : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] border border-[#E5E3DC]'
               }`}
-              title="Student Dashboard"
+              title="Student Progress Dashboard"
             >
               <BarChart3 className="w-3.5 h-3.5" />
               <span>Dashboard</span>
@@ -986,9 +734,9 @@ export default function Home() {
 
             <button
               onClick={() => setViewMode('notebook')}
-              className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1 whitespace-nowrap shrink-0 ${
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 viewMode === 'notebook'
-                  ? 'bg-[#C96442] text-white shadow-xs'
+                  ? 'bg-[#C96442] text-white shadow-2xs'
                   : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] border border-[#E5E3DC]'
               }`}
               title="Study Notebook"
@@ -999,12 +747,12 @@ export default function Home() {
 
             <button
               onClick={() => setViewMode('papers')}
-              className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1 whitespace-nowrap shrink-0 ${
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 viewMode === 'papers'
-                  ? 'bg-[#C96442] text-white shadow-xs'
+                  ? 'bg-[#C96442] text-white shadow-2xs'
                   : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] border border-[#E5E3DC]'
               }`}
-              title="GSEB Past Papers"
+              title="GSEB Past Papers & Blueprints"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Papers</span>
@@ -1012,12 +760,12 @@ export default function Home() {
 
             <button
               onClick={() => setViewMode('test_center')}
-              className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1 whitespace-nowrap shrink-0 ${
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 viewMode === 'test_center'
-                  ? 'bg-[#C96442] text-white shadow-xs'
+                  ? 'bg-[#C96442] text-white shadow-2xs'
                   : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] border border-[#E5E3DC]'
               }`}
-              title="Test Center"
+              title="Practice Quizzes & Timed Mock Exams"
             >
               <Award className="w-3.5 h-3.5" />
               <span>Tests</span>
@@ -1026,17 +774,9 @@ export default function Home() {
 
           <div className="flex items-center gap-1.5 flex-shrink-0">
             <button
-              onClick={() => setIsQuizOpen(true)}
-              className="px-2 py-1 text-xs font-bold rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition-colors hidden xl:flex items-center gap-1 shadow-2xs"
-            >
-              <GraduationCap className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Quiz</span>
-            </button>
-
-            <button
               onClick={() => setNeedsStandardSelection(true)}
-              className="px-2 py-1.5 text-[11px] sm:text-xs font-bold rounded-xl bg-[#FBF0EB] text-[#C96442] border border-[#C96442]/20 hover:bg-[#F5E6DF] transition-colors flex items-center gap-1 shadow-2xs whitespace-nowrap"
-              title="Change Standard (Class 1–12)"
+              className="px-2.5 py-1.5 text-[11px] sm:text-xs font-bold rounded-xl bg-[#FBF0EB] text-[#C96442] border border-[#C96442]/20 hover:bg-[#F5E6DF] transition-colors flex items-center gap-1 shadow-2xs whitespace-nowrap"
+              title="Switch Standard (Class 1–12)"
             >
               <span>Class {grade}</span>
             </button>
@@ -1060,11 +800,29 @@ export default function Home() {
             onGradeChange={handleSelectGrade}
             onSubjectChange={setSubject}
             onOpenDoubtUpload={() => setIsDoubtOpen(true)}
-            onOpenQuiz={() => setIsQuizOpen(true)}
+            onOpenHintBar={() => setIsHintBarOpen(true)}
             onOpenWhiteboard={() => setIsWhiteboardOpen(true)}
             onOpenFlashcards={() => setIsFlashcardsOpen(true)}
-            onOpenBooks={() => setIsBooksModalOpen(true)}
-            onOpenGradeModal={() => setIsLoginModalOpen(true)}
+            onOpenBooks={() => setViewMode('books')}
+            onSaveNote={handleSaveToNotebook}
+            onOpenGradeModal={() => setNeedsStandardSelection(true)}
+          />
+        )}
+
+        {viewMode === 'books' && (
+          <BooksAndSwadhyayHub
+            grade={grade}
+            subject={subject}
+            studentName={studentName}
+            onSelectBook={handleSelectBook}
+            onNavigateToChat={(prompt, targetSub, targetGrade) => {
+              if (targetGrade) handleSelectGrade(targetGrade);
+              if (targetSub) setSubject(targetSub);
+              if (prompt) setChatInitialPrompt(prompt);
+              setViewMode('chat');
+            }}
+            onSaveToNotebook={handleSaveToNotebook}
+            onOpenGradeModal={() => setNeedsStandardSelection(true)}
           />
         )}
 
@@ -1079,9 +837,9 @@ export default function Home() {
               setViewMode('chat');
             }}
             onOpenNotebook={() => setViewMode('notebook')}
-            onOpenQuiz={(topic, sub) => {
+            onOpenQuiz={(_topic, sub) => {
               if (sub) setSubject(sub);
-              setIsQuizOpen(true);
+              setViewMode('test_center');
             }}
             onOpenPapers={() => setViewMode('papers')}
             onGradeChange={(g) => handleSelectGrade(g)}
@@ -1126,72 +884,7 @@ export default function Home() {
           />
         )}
 
-        {viewMode === 'classroom' && (
-          <div className="flex-1 flex flex-col bg-[#FAF9F5] overflow-y-auto">
-            {/* Classroom Header */}
-            <div className="px-6 py-3 border-b border-[#E5E3DC] flex items-center justify-between bg-white">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-[#1F1E1D]">Classroom Workspace</span>
-                <span className="text-[10px] bg-[#C96442]/10 text-[#C96442] px-2 py-0.5 rounded-full font-bold">
-                  Standard {grade} • {subject}
-                </span>
-              </div>
-              <button
-                onClick={() => setViewMode('chat')}
-                className="text-xs font-bold text-[#C96442] hover:underline"
-              >
-                Back to Chat Workspace →
-              </button>
-            </div>
-
-            <GradeSelector
-              grade={grade}
-              onGradeChange={handleSelectGrade}
-              subject={subject}
-              onSubjectChange={setSubject}
-              availableSubjects={availableSubjects}
-              language={language}
-              onLanguageChange={setLanguage}
-              socraticMode={socraticMode}
-              onToggleSocratic={() => setSocraticMode(prev => !prev)}
-              onOpenQuiz={() => setIsQuizOpen(true)}
-              onOpenDoubtUpload={() => setIsDoubtOpen(true)}
-              onOpenHintBar={() => setIsHintBarOpen(true)}
-              onOpenWhiteboard={() => setIsWhiteboardOpen(true)}
-              onOpenFlashcards={() => setIsFlashcardsOpen(true)}
-            />
-
-            <div className="flex-1 p-4">
-              {isPrimary ? (
-                <PrimaryJuniorUI
-                  grade={grade}
-                  subject={subject}
-                  language={language}
-                  socraticMode={socraticMode}
-                  onOpenQuiz={() => setIsQuizOpen(true)}
-                  onOpenDoubtUpload={() => setIsDoubtOpen(true)}
-                  onOpenHintBar={() => setIsHintBarOpen(true)}
-                  onOpenWhiteboard={() => setIsWhiteboardOpen(true)}
-                  onOpenFlashcards={() => setIsFlashcardsOpen(true)}
-                />
-              ) : (
-                <SeniorAcademicUI
-                  grade={grade}
-                  subject={subject}
-                  language={language}
-                  socraticMode={socraticMode}
-                  onOpenQuiz={() => setIsQuizOpen(true)}
-                  onOpenDoubtUpload={() => setIsDoubtOpen(true)}
-                  onOpenHintBar={() => setIsHintBarOpen(true)}
-                  onOpenWhiteboard={() => setIsWhiteboardOpen(true)}
-                  onOpenFlashcards={() => setIsFlashcardsOpen(true)}
-                />
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* 3. Persistent Global Bottom Bar: Coded & Crafted by Soham */}
+        {/* 3. Persistent Global Bottom Bar */}
         <footer className="flex-shrink-0 bg-[#F3F1EC] border-t border-[#E5E3DC] px-3 sm:px-5 py-2 flex items-center justify-between text-[11px] text-[#6B6862] z-30 select-none shadow-2xs">
           {/* Left: Server Status */}
           <div className="flex items-center gap-2">
@@ -1227,37 +920,7 @@ export default function Home() {
         <IntroVideoSplash onFinish={handleIntroFinish} />
       )}
 
-      {/* Student Login & Profile Modal */}
-      <StudentLoginModal
-        isOpen={isLoginModalOpen}
-        onClose={() => setIsLoginModalOpen(false)}
-        initialName={studentName}
-        initialGrade={grade}
-        isMandatory={isFirstVisit}
-        onComplete={handleStudentLoginComplete}
-      />
-
-      {/* 3. Onboarding & Standard Selection Modal */}
-      <GradeSelectorModal
-        isOpen={isGradeModalOpen}
-        onClose={() => setIsGradeModalOpen(false)}
-        currentGrade={grade}
-        currentName={studentName}
-        onSelectGrade={handleSelectGrade}
-        isMandatoryOnboarding={isFirstVisit}
-      />
-
-      {/* 4. Modals */}
-      <QuizModal
-        isOpen={isQuizOpen}
-        onClose={() => setIsQuizOpen(false)}
-        grade={grade}
-        subject={subject}
-        topic={curriculumTopics[0] || 'High-Yield Board Concepts'}
-        language={language}
-        studentName={studentName}
-      />
-
+      {/* Study Tool Modals */}
       <DoubtPhotoUpload
         isOpen={isDoubtOpen}
         onClose={() => setIsDoubtOpen(false)}
@@ -1287,18 +950,6 @@ export default function Home() {
         onClose={() => setIsFlashcardsOpen(false)}
         grade={grade}
         subject={subject}
-      />
-
-      <GsebBooksModal
-        isOpen={isBooksModalOpen}
-        onClose={() => setIsBooksModalOpen(false)}
-        selectedGrade={grade}
-        onSwitchStandard={() => {
-          setIsBooksModalOpen(false);
-          setIsGradeModalOpen(true);
-        }}
-        onSelectBook={handleSelectBook}
-        onAskChapter={handleAskChapter}
       />
 
     </div>

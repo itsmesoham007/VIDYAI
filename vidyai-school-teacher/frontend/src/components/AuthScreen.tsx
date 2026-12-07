@@ -140,7 +140,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
       </div>
 
       {/* Top Minimal Header */}
-      <header className="relative z-10 w-full px-5 sm:px-8 py-4 flex items-center justify-between border-b border-[#E5E3DC] bg-white/80 backdrop-blur-sm">
+      <header className="relative z-10 w-full px-5 sm:px-8 py-2.5 flex items-center justify-between border-b border-[#E5E3DC] bg-white/80 backdrop-blur-sm">
         <VidyAILogo size="sm" showText={true} />
         <div className="flex items-center gap-2">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#FBF0EB] text-[#C96442] border border-[#C96442]/20">
@@ -151,24 +151,24 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
       </header>
 
       {/* Main Centered Auth Card */}
-      <main className="relative z-10 flex-1 flex items-center justify-center p-4 sm:p-6">
+      <main className="relative z-10 flex-1 flex items-center justify-center p-3 sm:p-4">
         <div className="w-full max-w-md bg-white border border-[#E5E3DC] rounded-3xl shadow-xl overflow-hidden animate-fadeIn">
           {/* Card Hero Banner */}
-          <div className="bg-[#F3F1EC] px-6 py-6 border-b border-[#E5E3DC] text-center space-y-2">
+          <div className="bg-[#F3F1EC] px-5 py-4 border-b border-[#E5E3DC] text-center space-y-1">
             <div className="flex justify-center">
-              <div className="p-2.5 rounded-2xl bg-white border border-[#E5E3DC] shadow-xs">
-                <VidyAILogo size="md" showText={false} />
+              <div className="p-2 rounded-2xl bg-white border border-[#E5E3DC] shadow-xs">
+                <VidyAILogo size="sm" showText={false} />
               </div>
             </div>
-            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#1F1E1D]">
+            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#1F1E1D]">
               Welcome to VidyAI
             </h1>
-            <p className="text-xs sm:text-sm text-[#6B6862] max-w-xs mx-auto leading-relaxed">
+            <p className="text-xs text-[#6B6862] max-w-xs mx-auto leading-snug">
               Sign in to save your progress and select your standard
             </p>
           </div>
 
-          <div className="p-6 space-y-5">
+          <div className="p-5 space-y-3.5">
             {/* Firebase Config Notice (only shown if keys not set yet) */}
             {!isFirebaseConfigured && (
               <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] flex items-start gap-2 leading-relaxed">
@@ -271,10 +271,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
               </button>
             </div>
 
-            <form onSubmit={handleEmailAuth} className="space-y-3.5">
+            <form onSubmit={handleEmailAuth} className="space-y-2.5">
               {/* Full Name (only in Create Account mode) */}
               {authMode === 'signup' && (
-                <div className="space-y-1.5 animate-fadeIn">
+                <div className="space-y-1 animate-fadeIn">
                   <label className="text-[11px] font-bold text-[#6B6862] uppercase tracking-wider flex items-center gap-1.5">
                     <User className="w-3.5 h-3.5 text-[#C96442]" />
                     <span>Full Name</span>
@@ -285,13 +285,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="e.g. Ananya Sharma"
                     disabled={isBusy}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F5] border border-[#E5E3DC] focus:border-[#C96442] focus:bg-white focus:ring-2 focus:ring-[#C96442]/20 text-sm text-[#1F1E1D] placeholder-[#949088] outline-none transition-all"
+                    className="w-full px-3.5 py-2 rounded-xl bg-[#FAF9F5] border border-[#E5E3DC] focus:border-[#C96442] focus:bg-white focus:ring-2 focus:ring-[#C96442]/20 text-sm text-[#1F1E1D] placeholder-[#949088] outline-none transition-all"
                   />
                 </div>
               )}
 
               {/* Email Field */}
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <label className="text-[11px] font-bold text-[#6B6862] uppercase tracking-wider flex items-center gap-1.5">
                   <Mail className="w-3.5 h-3.5 text-[#C96442]" />
                   <span>Email Address</span>
@@ -303,12 +303,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
                   placeholder="student@school.com"
                   disabled={isBusy}
                   autoComplete="email"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF9F5] border border-[#E5E3DC] focus:border-[#C96442] focus:bg-white focus:ring-2 focus:ring-[#C96442]/20 text-sm text-[#1F1E1D] placeholder-[#949088] outline-none transition-all"
+                  className="w-full px-3.5 py-2 rounded-xl bg-[#FAF9F5] border border-[#E5E3DC] focus:border-[#C96442] focus:bg-white focus:ring-2 focus:ring-[#C96442]/20 text-sm text-[#1F1E1D] placeholder-[#949088] outline-none transition-all"
                 />
               </div>
 
               {/* Password Field */}
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <label className="text-[11px] font-bold text-[#6B6862] uppercase tracking-wider flex items-center gap-1.5">
                   <Lock className="w-3.5 h-3.5 text-[#C96442]" />
                   <span>Password</span>
@@ -321,7 +321,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
                     placeholder={authMode === 'signup' ? 'Create a password (min 6 chars)' : 'Enter your password'}
                     disabled={isBusy}
                     autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
-                    className="w-full px-3.5 py-2.5 pr-10 rounded-xl bg-[#FAF9F5] border border-[#E5E3DC] focus:border-[#C96442] focus:bg-white focus:ring-2 focus:ring-[#C96442]/20 text-sm text-[#1F1E1D] placeholder-[#949088] outline-none transition-all"
+                    className="w-full px-3.5 py-2 pr-10 rounded-xl bg-[#FAF9F5] border border-[#E5E3DC] focus:border-[#C96442] focus:bg-white focus:ring-2 focus:ring-[#C96442]/20 text-sm text-[#1F1E1D] placeholder-[#949088] outline-none transition-all"
                   />
                   <button
                     type="button"

@@ -48,6 +48,9 @@ interface ExerciseZoneProps {
   grade: number;
   initialSubject?: string;
   studentName?: string;
+  controlledTab?: 'textbook' | 'solver';
+  onTabChange?: (tab: 'textbook' | 'solver') => void;
+  embedded?: boolean;
   onNavigateToChat: (prompt: string, targetSubject?: string, targetGrade?: number) => void;
   onSaveToNotebook?: (title: string, content: string, subject: string) => void;
   onOpenGradeModal?: () => void;
@@ -57,6 +60,9 @@ export const ExerciseZone: React.FC<ExerciseZoneProps> = ({
   grade,
   initialSubject,
   studentName,
+  controlledTab,
+  onTabChange,
+  embedded = false,
   onNavigateToChat,
   onSaveToNotebook,
   onOpenGradeModal
@@ -70,13 +76,17 @@ export const ExerciseZone: React.FC<ExerciseZoneProps> = ({
     return ['Physics Part 1', 'Physics Part 2', 'Chemistry Part 1', 'Chemistry Part 2', 'Mathematics Part 1', 'Biology', 'English (First Language)', 'Elements of Accounts Part 1'];
   };
 
+  const [internalPrimaryTab, setInternalPrimaryTab] = useState<'textbook' | 'solver'>('textbook');
+  const primaryTab = controlledTab ?? internalPrimaryTab;
+  const setPrimaryTab = (tab: 'textbook' | 'solver') => {
+    setInternalPrimaryTab(tab);
+    onTabChange?.(tab);
+  };
+
   const availableSubjects = getSubjects(grade);
   const [selectedSubject, setSelectedSubject] = useState<string>(
     initialSubject && availableSubjects.includes(initialSubject) ? initialSubject : availableSubjects[0]
   );
-
-  // Primary Workspace Tab: 'textbook' (Textbook Solved PDF & Swadhyay) vs 'solver' (Custom Homework & Question Solver)
-  const [primaryTab, setPrimaryTab] = useState<'textbook' | 'solver'>('textbook');
   
   // Textbook Solved State
   const [chapters, setChapters] = useState<ExerciseChapterItem[]>([]);
@@ -104,13 +114,15 @@ export const ExerciseZone: React.FC<ExerciseZoneProps> = ({
   const [copiedCustom, setCopiedCustom] = useState<boolean>(false);
   const [savedCustom, setSavedCustom] = useState<boolean>(false);
 
-  // Sync subject when grade changes
+  // Sync subject when grade or initialSubject changes
   useEffect(() => {
     const valid = getSubjects(grade);
-    if (!valid.includes(selectedSubject)) {
+    if (initialSubject && valid.includes(initialSubject)) {
+      setSelectedSubject(initialSubject);
+    } else if (!valid.includes(selectedSubject)) {
       setSelectedSubject(valid[0]);
     }
-  }, [grade]);
+  }, [grade, initialSubject]);
 
   // Load chapters for active grade & subject
   useEffect(() => {
@@ -312,82 +324,81 @@ export const ExerciseZone: React.FC<ExerciseZoneProps> = ({
   return (
     <div className="flex-1 flex flex-col h-full min-h-0 bg-[#FAF9F5] text-[#1F1E1D] overflow-hidden">
       
-      {/* 1. Header Toolbar */}
-      <div className="flex-shrink-0 bg-white border-b border-[#E5E3DC] px-4 md:px-6 py-3 z-10 shadow-2xs">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          
-          {/* Left: Branding & Standard Selector */}
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-[#C96442]/10 border border-[#C96442]/20 flex items-center justify-center text-[#C96442] flex-shrink-0">
-              <BookCheck className="w-4 h-4" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-sm font-bold text-[#1F1E1D] tracking-tight">
-                  Exercise Zone (Swadhyay)
-                </h1>
-                <span className="text-[10px] bg-emerald-500/10 text-emerald-800 border border-emerald-500/20 px-2 py-0.5 rounded-full font-bold">
-                  GSEB English Medium
-                </span>
+      {/* 1. Header Toolbar (compact subject strip when embedded in Books Hub) */}
+      <div className={`flex-shrink-0 bg-white border-b border-[#E5E3DC] px-4 md:px-6 z-10 ${embedded ? 'py-2.5' : 'py-3 shadow-2xs'}`}>
+        {!embedded && (
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3">
+            
+            {/* Left: Branding & Standard Selector */}
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-xl bg-[#C96442]/10 border border-[#C96442]/20 flex items-center justify-center text-[#C96442] flex-shrink-0">
+                <BookCheck className="w-4 h-4" />
               </div>
-              <p className="text-[11px] text-[#6B6862]">
-                Official textbook end-of-chapter solved PDFs & custom homework problem solver.
-              </p>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h1 className="text-sm font-bold text-[#1F1E1D] tracking-tight">
+                    Exercise Zone (Swadhyay)
+                  </h1>
+                  <span className="text-[10px] bg-emerald-500/10 text-emerald-800 border border-emerald-500/20 px-2 py-0.5 rounded-full font-bold">
+                    GSEB English Medium
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#6B6862]">
+                  Official textbook end-of-chapter solved PDFs & custom homework problem solver.
+                </p>
+              </div>
             </div>
-          </div>
 
-          {/* Right: Primary Workspace Switcher (Option 1 Tab & Textbook PDF Tab) & Standard Button */}
-          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-            {/* Standard Selector Button */}
-            <button
-              onClick={onOpenGradeModal}
-              className="px-2.5 py-1.5 rounded-xl bg-[#F3F1EC] hover:bg-[#EAE7DF] border border-[#E5E3DC] text-xs font-bold text-[#1F1E1D] flex items-center gap-1.5 transition-colors"
-              title="Change GSEB Standard"
-            >
-              <GraduationCap className="w-3.5 h-3.5 text-[#C96442]" />
-              <span>Std {grade}</span>
-              <ChevronDown className="w-3 h-3 text-[#949088]" />
-            </button>
+            {/* Right: Primary Workspace Switcher & Standard Button */}
+            <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+              {onOpenGradeModal && (
+                <button
+                  onClick={onOpenGradeModal}
+                  className="px-2.5 py-1.5 rounded-xl bg-[#F3F1EC] hover:bg-[#EAE7DF] border border-[#E5E3DC] text-xs font-bold text-[#1F1E1D] flex items-center gap-1.5 transition-colors"
+                  title="Change GSEB Standard"
+                >
+                  <GraduationCap className="w-3.5 h-3.5 text-[#C96442]" />
+                  <span>Std {grade}</span>
+                  <ChevronDown className="w-3 h-3 text-[#949088]" />
+                </button>
+              )}
 
-            {/* Primary Tab Switcher */}
-            <div className="bg-[#F3F1EC] p-0.5 rounded-xl border border-[#E5E3DC] flex items-center">
-              <button
-                onClick={() => setPrimaryTab('textbook')}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-                  primaryTab === 'textbook'
-                    ? 'bg-white text-[#C96442] shadow-2xs'
-                    : 'text-[#6B6862] hover:text-[#1F1E1D]'
-                }`}
-                title="View authentic textbook chapter solved PDF"
-              >
-                <BookCheck className="w-3.5 h-3.5" />
-                <span>Textbook PDF Solved</span>
-              </button>
+              {/* Primary Tab Switcher */}
+              <div className="bg-[#F3F1EC] p-0.5 rounded-xl border border-[#E5E3DC] flex items-center">
+                <button
+                  onClick={() => setPrimaryTab('textbook')}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                    primaryTab === 'textbook'
+                      ? 'bg-white text-[#C96442] shadow-2xs'
+                      : 'text-[#6B6862] hover:text-[#1F1E1D]'
+                  }`}
+                  title="View authentic textbook chapter solved PDF"
+                >
+                  <BookCheck className="w-3.5 h-3.5" />
+                  <span>Textbook PDF Solved</span>
+                </button>
 
-              <button
-                onClick={() => setPrimaryTab('solver')}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-                  primaryTab === 'solver'
-                    ? 'bg-[#C96442] text-white shadow-2xs'
-                    : 'text-[#6B6862] hover:text-[#1F1E1D]'
-                }`}
-                title="Custom Homework & Exercise Solver with Hint Mode and Notebook-ready answers"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Custom Question Solver</span>
-                <span className={`text-[9px] px-1.5 py-0.2 rounded-full font-bold ${
-                  primaryTab === 'solver' ? 'bg-white/20 text-white' : 'bg-[#C96442]/10 text-[#C96442]'
-                }`}>
-                  Option 1
-                </span>
-              </button>
+                <button
+                  onClick={() => setPrimaryTab('solver')}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                    primaryTab === 'solver'
+                      ? 'bg-[#C96442] text-white shadow-2xs'
+                      : 'text-[#6B6862] hover:text-[#1F1E1D]'
+                  }`}
+                  title="Custom Homework & Exercise Solver with Hint Mode and Notebook-ready answers"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Custom Question Solver</span>
+                </button>
+              </div>
             </div>
-          </div>
 
-        </div>
+          </div>
+        )}
 
         {/* Subject Pills Slider */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pt-3 pb-0.5 scrollbar-none">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
+          <span className="text-[11px] font-bold text-[#949088] uppercase tracking-wider mr-1 flex-shrink-0">Subject:</span>
           {availableSubjects.map((sub) => {
             const isSelected = sub === selectedSubject;
             return (
@@ -797,7 +808,7 @@ export const ExerciseZone: React.FC<ExerciseZoneProps> = ({
                       GSEB Standard {grade} • {selectedSubject}
                     </span>
                     <span className="text-[10px] bg-emerald-500/10 text-emerald-800 font-bold px-2 py-0.5 rounded-full">
-                      Option 1 Active
+                      AI Step-by-Step Solver
                     </span>
                   </div>
                   <h2 className="text-base md:text-lg font-bold text-[#1F1E1D]">

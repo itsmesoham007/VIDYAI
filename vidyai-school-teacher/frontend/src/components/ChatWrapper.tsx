@@ -21,11 +21,14 @@ import {
   ChevronDown, 
   ArrowUp,
   SlidersHorizontal,
-  Bookmark
+  Bookmark,
+  Calculator,
+  Camera
 } from 'lucide-react';
 import { ChatMessage, api, ModelInfo } from '@/lib/api';
 import { ChatSession } from '@/lib/chatHistory';
 import { GsebBooksModal } from '@/components/GsebBooksModal';
+import { FormulaDrawer } from '@/components/FormulaDrawer';
 import { MarkdownWithMath } from '@/lib/renderMarkdown';
 import { 
   cleanMathForSpeech, 
@@ -51,7 +54,9 @@ interface ChatWrapperProps {
   onOpenWhiteboard?: () => void;
   onOpenFlashcards?: () => void;
   onOpenBooks?: () => void;
+  onOpenHintBar?: () => void;
   onOpenGradeModal?: () => void;
+  onSaveNote?: (title: string, content: string, subject: string) => void;
 }
 
 export const ChatWrapper: React.FC<ChatWrapperProps> = ({
@@ -71,7 +76,9 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
   onOpenWhiteboard,
   onOpenFlashcards,
   onOpenBooks,
-  onOpenGradeModal
+  onOpenHintBar,
+  onOpenGradeModal,
+  onSaveNote
 }) => {
   // Session Configuration
   const [grade, setGrade] = useState<number>(initialGrade);
@@ -81,6 +88,8 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
   const [socraticMode, setSocraticMode] = useState<boolean>(initialSocratic);
   const [useStreaming, setUseStreaming] = useState<boolean>(true);
   const [isGsebModalOpen, setIsGsebModalOpen] = useState<boolean>(false);
+  const [isFormulaDrawerOpen, setIsFormulaDrawerOpen] = useState<boolean>(false);
+  const [isToolsMenuOpen, setIsToolsMenuOpen] = useState<boolean>(false);
 
   // Chat State
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -537,19 +546,20 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
   const starterPrompts = getStarterPrompts();
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col w-full bg-[#FAF9F5] text-[#1F1E1D] relative overflow-hidden">
+    <div className="flex-1 min-h-0 flex w-full bg-[#FAF9F5] text-[#1F1E1D] relative overflow-hidden">
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col relative overflow-hidden">
       
       {/* Top Claude Minimal Header */}
-      <header className="flex-shrink-0 px-4 sm:px-6 pl-14 sm:pl-20 md:pl-6 py-2.5 border-b border-[#E5E3DC] bg-[#FAF9F5]/90 backdrop-blur-sm z-20 flex items-center justify-between gap-2 sm:gap-3">
+      <header className="flex-shrink-0 px-3 sm:px-6 py-2 border-b border-[#E5E3DC] bg-[#FAF9F5]/95 backdrop-blur-sm z-20 flex flex-wrap items-center justify-between gap-2">
         {/* Left: Active Standard & Subject indicator */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center flex-wrap gap-2">
           <button
             onClick={onOpenGradeModal}
-            className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#F3F1EC] hover:bg-[#EAE7DF] border border-[#E5E3DC] text-xs font-bold transition-all text-[#1F1E1D]"
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#F3F1EC] hover:bg-[#EAE7DF] border border-[#E5E3DC] text-xs font-bold transition-all text-[#1F1E1D]"
             title="Switch GSEB Standard"
           >
             <GraduationCap className="w-3.5 h-3.5 text-[#C96442]" />
-            <span>Standard {grade}</span>
+            <span>Std {grade}</span>
             <ChevronDown className="w-3 h-3 text-[#949088]" />
           </button>
 
@@ -558,7 +568,7 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
             <select
               value={subject}
               onChange={(e) => handleSubjectChange(e.target.value)}
-              className="appearance-none pl-3 pr-7 py-1 rounded-xl bg-[#F3F1EC] hover:bg-[#EAE7DF] border border-[#E5E3DC] text-xs font-bold text-[#1F1E1D] cursor-pointer focus:outline-none focus:border-[#C96442]"
+              className="appearance-none pl-2.5 pr-6 py-1 rounded-xl bg-[#F3F1EC] hover:bg-[#EAE7DF] border border-[#E5E3DC] text-xs font-bold text-[#1F1E1D] cursor-pointer focus:outline-none focus:border-[#C96442]"
             >
               {availableSubjects.map((s) => (
                 <option key={s} value={s}>
@@ -566,82 +576,141 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
                 </option>
               ))}
             </select>
-            <ChevronDown className="w-3 h-3 text-[#949088] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <ChevronDown className="w-3 h-3 text-[#949088] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
 
-          {studentName && (
-            <div 
-              onClick={onOpenGradeModal}
-              className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs font-bold text-amber-900 cursor-pointer hover:bg-amber-500/20 transition-all shadow-xs"
-              title="Click to edit your name or standard"
-            >
-              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-              <span>{studentName}</span>
-            </div>
-          )}
-
-          <span className="hidden md:inline-flex items-center text-[11px] text-[#6B6862] font-medium">
-            GSEB English Medium
-          </span>
-        </div>
-
-        {/* Right: Quick Action Buttons & Controls */}
-        <div className="flex items-center gap-1.5 text-xs">
-          {/* Socratic Mode Toggle */}
           <button
             onClick={() => setSocraticMode(!socraticMode)}
-            className={`px-2.5 py-1 rounded-xl text-xs font-medium border transition-all flex items-center gap-1 ${
+            className={`px-2.5 py-1 rounded-xl text-xs font-semibold border transition-all flex items-center gap-1 ${
               socraticMode
                 ? 'bg-[#C96442]/10 border-[#C96442]/30 text-[#C96442]'
                 : 'bg-[#F3F1EC] border-[#E5E3DC] text-[#6B6862]'
             }`}
-            title="Socratic Guided Mode"
+            title="Toggle guided Socratic hints vs direct answers"
           >
             <Lightbulb className="w-3 h-3" />
-            <span className="hidden sm:inline">Socratic: {socraticMode ? 'ON' : 'OFF'}</span>
+            <span>Socratic: {socraticMode ? 'ON' : 'OFF'}</span>
           </button>
+        </div>
 
-          {/* GSEB Books */}
+        {/* Right: Companion Drawer & Study Tools Popover */}
+        <div className="flex items-center gap-1.5 text-xs relative">
           <button
-            onClick={() => setIsGsebModalOpen(true)}
-            className="p-1.5 rounded-xl hover:bg-[#F3F1EC] border border-[#E5E3DC] text-[#6B6862] hover:text-[#1F1E1D] transition-colors"
-            title={`Browse GSEB Std ${grade} Textbooks`}
+            type="button"
+            onClick={() => setIsFormulaDrawerOpen(prev => !prev)}
+            className={`px-2.5 py-1 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 ${
+              isFormulaDrawerOpen
+                ? 'bg-[#C96442] border-[#C96442] text-white shadow-xs'
+                : 'bg-white hover:bg-[#F3F1EC] border-[#E5E3DC] text-[#1F1E1D]'
+            }`}
+            title="Open Formulas, Scratchpad & Board Tips"
           >
-            <BookOpen className="w-4 h-4" />
+            <Calculator className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Formulas & Scratchpad</span>
           </button>
 
-          {/* Quiz Shortcut */}
-          {onOpenQuiz && (
+          {/* Compact Tools Popover */}
+          <div className="relative">
             <button
-              onClick={onOpenQuiz}
-              className="p-1.5 rounded-xl hover:bg-[#F3F1EC] border border-[#E5E3DC] text-[#6B6862] hover:text-[#1F1E1D] transition-colors"
-              title="Practice Topic Quiz"
+              type="button"
+              onClick={() => setIsToolsMenuOpen(prev => !prev)}
+              className="px-2.5 py-1 rounded-xl bg-white hover:bg-[#F3F1EC] border border-[#E5E3DC] text-[#1F1E1D] text-xs font-bold flex items-center gap-1.5 transition-colors"
+              title="Open Study Tools"
             >
-              <GraduationCap className="w-4 h-4" />
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[#C96442]" />
+              <span>Tools</span>
+              <ChevronDown className="w-3 h-3 text-[#949088]" />
             </button>
-          )}
 
-          {/* Flashcards */}
-          {onOpenFlashcards && (
-            <button
-              onClick={onOpenFlashcards}
-              className="p-1.5 rounded-xl hover:bg-[#F3F1EC] border border-[#E5E3DC] text-[#6B6862] hover:text-[#1F1E1D] transition-colors"
-              title="Revision Flashcards"
-            >
-              <Layers className="w-4 h-4" />
-            </button>
-          )}
-
-          {/* Reset / New Chat */}
-          {messages.length > 0 && (
-            <button
-              onClick={handleResetChat}
-              className="p-1.5 rounded-xl hover:bg-[#F3F1EC] border border-[#E5E3DC] text-[#6B6862] hover:text-[#1F1E1D] transition-colors"
-              title="Clear conversation"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
-          )}
+            {isToolsMenuOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-20"
+                  onClick={() => setIsToolsMenuOpen(false)}
+                />
+                <div className="absolute right-0 mt-1.5 w-52 bg-white border border-[#E5E3DC] rounded-2xl shadow-xl p-1.5 z-30 space-y-0.5 animate-fadeIn">
+                  {onOpenDoubtUpload && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsToolsMenuOpen(false);
+                        onOpenDoubtUpload();
+                      }}
+                      className="w-full px-3 py-2 rounded-xl hover:bg-[#FAF9F5] text-left text-xs font-semibold text-[#1F1E1D] flex items-center gap-2"
+                    >
+                      <Camera className="w-3.5 h-3.5 text-rose-600" />
+                      <span>Doubt Photo Scanner</span>
+                    </button>
+                  )}
+                  {onOpenWhiteboard && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsToolsMenuOpen(false);
+                        onOpenWhiteboard();
+                      }}
+                      className="w-full px-3 py-2 rounded-xl hover:bg-[#FAF9F5] text-left text-xs font-semibold text-[#1F1E1D] flex items-center gap-2"
+                    >
+                      <PenTool className="w-3.5 h-3.5 text-cyan-600" />
+                      <span>Drawing Whiteboard</span>
+                    </button>
+                  )}
+                  {onOpenFlashcards && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsToolsMenuOpen(false);
+                        onOpenFlashcards();
+                      }}
+                      className="w-full px-3 py-2 rounded-xl hover:bg-[#FAF9F5] text-left text-xs font-semibold text-[#1F1E1D] flex items-center gap-2"
+                    >
+                      <Layers className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>Revision Flashcards</span>
+                    </button>
+                  )}
+                  {onOpenHintBar && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsToolsMenuOpen(false);
+                        onOpenHintBar();
+                      }}
+                      className="w-full px-3 py-2 rounded-xl hover:bg-[#FAF9F5] text-left text-xs font-semibold text-[#1F1E1D] flex items-center gap-2"
+                    >
+                      <Lightbulb className="w-3.5 h-3.5 text-amber-600" />
+                      <span>3-Stage Hint Helper</span>
+                    </button>
+                  )}
+                  {onOpenBooks && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsToolsMenuOpen(false);
+                        onOpenBooks();
+                      }}
+                      className="w-full px-3 py-2 rounded-xl hover:bg-[#FAF9F5] text-left text-xs font-semibold text-[#1F1E1D] flex items-center gap-2"
+                    >
+                      <BookOpen className="w-3.5 h-3.5 text-[#C96442]" />
+                      <span>Books & Exercises</span>
+                    </button>
+                  )}
+                  {messages.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsToolsMenuOpen(false);
+                        handleResetChat();
+                      }}
+                      className="w-full px-3 py-2 rounded-xl hover:bg-rose-50 text-left text-xs font-semibold text-rose-700 flex items-center gap-2 border-t border-[#E5E3DC] mt-1 pt-2"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Clear Conversation</span>
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </header>
 
@@ -654,77 +723,39 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
         <div className="max-w-3xl mx-auto space-y-6">
           
           {messages.length === 0 ? (
-            /* Empty State / Welcome Screen */
-            <div className="py-12 md:py-20 flex flex-col items-center justify-center text-center space-y-6 animate-fadeIn">
-              <VidyAILogo size="lg" className="shadow-xs" />
+            /* Empty State / Welcome Screen (Above-the-fold optimized) */
+            <div className="py-5 md:py-8 flex flex-col items-center justify-center text-center space-y-4 animate-fadeIn">
+              <VidyAILogo size="md" className="shadow-xs" />
 
-              <div className="space-y-2 max-w-lg">
-                <h2 className="text-2xl md:text-3xl font-bold tracking-tight text-[#1F1E1D]">
-                  {studentName ? `Welcome to Class, ${studentName}! 🌟` : 'How can VidyAI help you today?'}
+              <div className="space-y-1.5 max-w-lg">
+                <h2 className="text-xl md:text-2xl font-bold tracking-tight text-[#1F1E1D]">
+                  {studentName ? `Welcome to Class, ${studentName}!` : 'How can VidyAI help you today?'}
                 </h2>
-                <p className="text-sm text-[#6B6862] leading-relaxed">
-                  {studentName ? (
-                    <>
-                      Hello <strong className="text-[#1F1E1D]">{studentName}</strong>! VidyAI is your personal GSEB teacher for <strong className="text-[#1F1E1D]">Standard {grade} {subject}</strong>. 
-                      Ask any math calculation, textbook concept, formula, or Gujarat Board exam question!
-                    </>
-                  ) : (
-                    <>
-                      GSEB English Medium tutor for <strong className="text-[#1F1E1D]">Standard {grade} {subject}</strong>. 
-                      Ask any question about chapter concepts, formulas, definitions, or Gujarat Board exam pointers.
-                    </>
-                  )}
+                <p className="text-xs sm:text-sm text-[#6B6862] leading-relaxed">
+                  GSEB English Medium tutor for <strong className="text-[#1F1E1D]">Standard {grade} {subject}</strong>.
+                  Ask concepts, numericals, or Board exam questions.
                 </p>
               </div>
 
               {/* Starter Prompt Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full text-left pt-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full text-left pt-2">
                 {starterPrompts.map((item, idx) => (
                   <button
                     key={idx}
                     onClick={() => handleSend(item.prompt)}
-                    className="p-4 rounded-2xl bg-white hover:bg-[#FBFBFA] border border-[#E5E3DC] hover:border-[#C96442]/40 transition-all text-xs group shadow-xs hover:shadow-sm"
+                    className="p-3.5 rounded-2xl bg-white hover:bg-[#FBFBFA] border border-[#E5E3DC] hover:border-[#C96442]/40 transition-all text-xs group shadow-xs hover:shadow-sm"
                   >
-                    <span className="text-[10px] text-[#C96442] font-bold uppercase tracking-wider block mb-1">
+                    <span className="text-[10px] text-[#C96442] font-bold uppercase tracking-wider block mb-0.5">
                       {item.category}
                     </span>
-                    <span className="text-[#1F1E1D] font-semibold text-sm group-hover:text-[#C96442] transition-colors block">
+                    <span className="text-[#1F1E1D] font-semibold text-xs sm:text-sm group-hover:text-[#C96442] transition-colors block">
                       {item.label}
                     </span>
-                    <p className="text-[#6B6862] text-xs mt-1.5 line-clamp-2 leading-relaxed">
+                    <p className="text-[#6B6862] text-[11px] mt-1 line-clamp-1 leading-relaxed">
                       {item.prompt}
                     </p>
                   </button>
                 ))}
-              </div>
-
-              {/* Quick Workspace Modules */}
-              <div className="flex flex-wrap items-center justify-center gap-2 pt-4">
-                <button
-                  onClick={() => setIsGsebModalOpen(true)}
-                  className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-[#F3F1EC] text-[#1F1E1D] border border-[#E5E3DC] text-xs font-medium transition-all flex items-center gap-1.5 shadow-xs"
-                >
-                  <BookOpen className="w-3.5 h-3.5 text-[#C96442]" />
-                  <span>Browse Std {grade} Textbooks</span>
-                </button>
-                {onOpenQuiz && (
-                  <button
-                    onClick={onOpenQuiz}
-                    className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-[#F3F1EC] text-[#1F1E1D] border border-[#E5E3DC] text-xs font-medium transition-all flex items-center gap-1.5 shadow-xs"
-                  >
-                    <GraduationCap className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Practice Board Quiz</span>
-                  </button>
-                )}
-                {onOpenFlashcards && (
-                  <button
-                    onClick={onOpenFlashcards}
-                    className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-[#F3F1EC] text-[#1F1E1D] border border-[#E5E3DC] text-xs font-medium transition-all flex items-center gap-1.5 shadow-xs"
-                  >
-                    <Layers className="w-3.5 h-3.5 text-indigo-600" />
-                    <span>Revision Flashcards</span>
-                  </button>
-                )}
               </div>
             </div>
           ) : (
@@ -888,41 +919,28 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
             <div className="flex items-center justify-between pt-2 border-t border-[#F3F1EC] mt-1.5">
               {/* Left Action Buttons */}
               <div className="flex items-center gap-1.5 text-xs">
-                {/* Doubt Photo Upload Button */}
                 {onOpenDoubtUpload && (
                   <button
                     type="button"
                     onClick={onOpenDoubtUpload}
-                    className="p-1.5 rounded-xl text-[#6B6862] hover:text-[#1F1E1D] hover:bg-[#F3F1EC] transition-colors"
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[#6B6862] hover:text-[#1F1E1D] hover:bg-[#F3F1EC] transition-colors"
                     title="Upload photo of textbook problem / doubt"
                   >
-                    <Paperclip className="w-4 h-4" />
+                    <Paperclip className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline text-[11px] font-medium">Photo Doubt</span>
                   </button>
                 )}
-
-                {/* Socratic Mode Indicator */}
-                <button
-                  type="button"
-                  onClick={() => setSocraticMode(!socraticMode)}
-                  className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold border transition-all ${
-                    socraticMode 
-                      ? 'bg-[#C96442]/10 border-[#C96442]/30 text-[#C96442]' 
-                      : 'bg-[#F3F1EC] border-transparent text-[#949088]'
-                  }`}
-                  title="Toggle Socratic Hints Mode"
-                >
-                  {socraticMode ? '💡 Socratic' : 'Direct Answer'}
-                </button>
-
-                {/* GSEB Books Shortcut */}
-                <button
-                  type="button"
-                  onClick={() => setIsGsebModalOpen(true)}
-                  className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] text-[#6B6862] hover:bg-[#F3F1EC] transition-colors"
-                >
-                  <BookOpen className="w-3 h-3 text-[#C96442]" />
-                  <span>Std {grade} Books</span>
-                </button>
+                {onOpenWhiteboard && (
+                  <button
+                    type="button"
+                    onClick={onOpenWhiteboard}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[#6B6862] hover:text-[#1F1E1D] hover:bg-[#F3F1EC] transition-colors"
+                    title="Open drawing whiteboard"
+                  >
+                    <PenTool className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline text-[11px] font-medium">Whiteboard</span>
+                  </button>
+                )}
               </div>
 
               {/* Right Send Button */}
@@ -970,6 +988,16 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
             textareaRef.current.focus();
           }
         }}
+      />
+      </div>
+
+      {/* Collapsible Warm-Cream Formulas, Scratchpad & Board Tips Companion */}
+      <FormulaDrawer
+        isOpen={isFormulaDrawerOpen}
+        onClose={() => setIsFormulaDrawerOpen(false)}
+        grade={grade}
+        subject={subject}
+        onSaveScratchpad={onSaveNote}
       />
     </div>
   );

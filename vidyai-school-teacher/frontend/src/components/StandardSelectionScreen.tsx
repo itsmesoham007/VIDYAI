@@ -13,6 +13,7 @@ import {
   User,
   Code2,
   Heart,
+  ArrowLeft,
 } from 'lucide-react';
 import { VidyAILogo } from '@/components/VidyAILogo';
 import { UserProfileBadge } from '@/components/UserProfileBadge';
@@ -23,6 +24,7 @@ interface StandardSelectionScreenProps {
   currentGrade?: number;
   onSelectStandard: (grade: number, displayName: string) => void;
   onSignOut: () => void;
+  onCancel?: () => void;
 }
 
 interface GradeTier {
@@ -84,6 +86,7 @@ export const StandardSelectionScreen: React.FC<StandardSelectionScreenProps> = (
   currentGrade,
   onSelectStandard,
   onSignOut,
+  onCancel,
 }) => {
   const [selectedGrade, setSelectedGrade] = useState<number>(
     user.selectedStandard || currentGrade || 10
@@ -107,11 +110,21 @@ export const StandardSelectionScreen: React.FC<StandardSelectionScreenProps> = (
   return (
     <div className="h-screen h-[100dvh] w-full flex flex-col bg-[#FAF9F5] text-[#1F1E1D] overflow-hidden antialiased">
       {/* Top Header with User Profile Badge & Sign Out */}
-      <header className="flex-shrink-0 bg-white border-b border-[#E5E3DC] px-4 sm:px-8 py-3 flex items-center justify-between gap-3 z-20 shadow-2xs">
+      <header className="flex-shrink-0 bg-white border-b border-[#E5E3DC] px-4 sm:px-8 py-2.5 flex items-center justify-between gap-3 z-20 shadow-2xs">
         <div className="flex items-center gap-3">
+          {onCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="px-2.5 py-1.5 rounded-xl bg-[#FAF9F5] hover:bg-[#F3F1EC] border border-[#E5E3DC] text-xs font-bold text-[#1F1E1D] flex items-center gap-1.5 transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 text-[#C96442]" />
+              <span className="hidden sm:inline">Back</span>
+            </button>
+          )}
           <VidyAILogo size="sm" showText={true} />
           <span className="hidden md:inline-flex text-[10px] bg-[#C96442]/10 text-[#C96442] px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider border border-[#C96442]/20">
-            Step 2: Select Standard
+            {onCancel ? 'Switch Standard' : 'Step 2: Select Standard'}
           </span>
         </div>
 
@@ -119,8 +132,8 @@ export const StandardSelectionScreen: React.FC<StandardSelectionScreenProps> = (
       </header>
 
       {/* Main Scrollable Selection Area */}
-      <main className="flex-1 overflow-y-auto px-4 sm:px-6 py-6 sm:py-8">
-        <div className="max-w-4xl mx-auto space-y-6">
+      <main className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 sm:py-6">
+        <div className="max-w-4xl mx-auto space-y-4">
           {/* Welcome Banner */}
           <div className="bg-[#F3F1EC] rounded-3xl p-5 sm:p-6 border border-[#E5E3DC] flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xs">
             <div className="space-y-1">
