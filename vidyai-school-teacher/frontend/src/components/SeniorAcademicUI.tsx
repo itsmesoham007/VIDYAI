@@ -307,72 +307,81 @@ export const SeniorAcademicUI: React.FC<SeniorAcademicUIProps> = ({
     "Computer Studies": [
       { name: "De Morgan's Laws", formula: "\\overline{A + B} = \\overline{A} \\cdot \\overline{B}, \\quad \\overline{A \\cdot B} = \\overline{A} + \\overline{B}", desc: "Boolean algebra simplification identities" },
       { name: "Binary to Decimal", formula: "N = \\sum_{i=0}^{n-1} b_i 2^i", desc: "Radix-2 positional numeral expansion" }
+    ],
+    "Social Science": [
+      { name: "Lothal & Dholavira (Harappan)", formula: "\\text{c. 2400 BCE — Ancient Port & Rainwater Harvesting}", desc: "Key UNESCO & archaeological heritage sites of Gujarat (Ch. 1 & 3)" },
+      { name: "Mughal Architecture Zenith", formula: "\\text{Shah Jahan (1628–1658 CE) — Golden Age}", desc: "Taj Mahal, Red Fort & Pietra Dura marble inlay craftsmanship" },
+      { name: "Consumer Protection & Rights", formula: "\\text{Right to Safety, Information, Choice & Redressal}", desc: "COPRA Act awareness & consumer forum tiers (District, State, National)" }
+    ],
+    English: [
+      { name: "Active to Passive Voice", formula: "\\text{Object} + \\text{be} + V_3 + \\text{by} + \\text{Subject}", desc: "Standard transformation rule for GSEB Grammar Section" },
+      { name: "Figures of Speech Focus", formula: "\\text{Simile (like/as) • Metaphor • Personification}", desc: "High-yield poetic devices tested in GSEB Prose & Poetry" }
     ]
   };
 
-  const currentFormulas = formulasBySubject[subject] || formulasBySubject['Physics'];
+  const currentFormulas = formulasBySubject[subject] || formulasBySubject['Science'];
 
   return (
-    <div className="flex flex-col lg:flex-row h-[calc(100vh-70px)] bg-slate-900 text-slate-100 overflow-hidden font-sans">
+    <div className="flex flex-col xl:flex-row min-h-[600px] xl:h-[calc(100vh-140px)] bg-slate-900 text-slate-100 overflow-hidden font-sans rounded-2xl border border-slate-800">
       
       {/* Left Workspace: Rigorous Academic Socratic Chat */}
-      <div className="flex-1 flex flex-col border-r border-slate-800 bg-slate-950/80 min-w-0">
+      <div className="flex-1 flex flex-col border-b xl:border-b-0 xl:border-r border-slate-800 bg-slate-950/80 min-w-0 overflow-hidden">
         
         {/* Academic Channel Header */}
-        <div className="px-4 sm:px-6 py-3 border-b border-slate-800 bg-slate-900/90 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-blue-600/30 border border-blue-500/40 text-blue-400 flex items-center justify-center font-bold text-sm">
+        <div className="px-4 sm:px-5 py-3 border-b border-slate-800 bg-slate-900/90 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-blue-600/30 border border-blue-500/40 text-blue-400 flex items-center justify-center font-bold text-xs shrink-0">
               PV
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-sm text-slate-200">Prof. Vidya</span>
-                <span className="text-[10px] bg-blue-950 text-blue-400 border border-blue-800 px-2 py-0.5 rounded-full font-medium">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-bold text-sm text-slate-200 whitespace-nowrap">Prof. Vidya</span>
+                <span className="text-[10px] bg-blue-950 text-blue-400 border border-blue-800 px-2 py-0.5 rounded-full font-medium whitespace-nowrap">
                   Class {grade} {subject}
                 </span>
                 {socraticMode && (
-                  <span className="text-[10px] bg-purple-950 text-purple-300 border border-purple-800 px-2 py-0.5 rounded-full font-medium">
-                    Socratic Scaffolding
+                  <span className="text-[10px] bg-purple-950 text-purple-300 border border-purple-800 px-2 py-0.5 rounded-full font-medium whitespace-nowrap">
+                    Socratic
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-slate-400">GSEB English Medium Academic Mentor & Derivation Engine</p>
+              <p className="text-[11px] text-slate-400 truncate">GSEB English Medium Academic Mentor & Derivation Engine</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             {onOpenWhiteboard && (
               <button
                 onClick={onOpenWhiteboard}
-                className="px-3 py-1.5 rounded-xl bg-cyan-500/20 border border-cyan-500/40 hover:bg-cyan-500/30 text-cyan-300 text-xs font-semibold flex items-center gap-1.5"
+                className="px-2.5 py-1 rounded-xl bg-cyan-500/20 border border-cyan-500/40 hover:bg-cyan-500/30 text-cyan-300 text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap"
                 title="Open Canvas Whiteboard"
               >
-                <PenTool className="w-3.5 h-3.5" />
+                <PenTool className="w-3 h-3" />
                 <span>Whiteboard</span>
               </button>
             )}
             {onOpenFlashcards && (
               <button
                 onClick={onOpenFlashcards}
-                className="px-3 py-1.5 rounded-xl bg-purple-500/20 border border-purple-500/40 hover:bg-purple-500/30 text-purple-300 text-xs font-semibold flex items-center gap-1.5"
+                className="px-2.5 py-1 rounded-xl bg-purple-500/20 border border-purple-500/40 hover:bg-purple-500/30 text-purple-300 text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap"
                 title="Open Revision Flashcards"
               >
-                <Sparkles className="w-3.5 h-3.5" />
+                <Sparkles className="w-3 h-3" />
                 <span>Flashcards</span>
               </button>
             )}
             <button
               onClick={onOpenHintBar}
-              className="px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-500/40 hover:bg-amber-500/30 text-amber-300 text-xs font-semibold flex items-center gap-1.5"
+              className="px-2.5 py-1 rounded-xl bg-amber-500/20 border border-amber-500/40 hover:bg-amber-500/30 text-amber-300 text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap"
             >
-              <Sparkles className="w-3.5 h-3.5" />
+              <Sparkles className="w-3 h-3" />
               <span>3-Stage Hints</span>
             </button>
             <button
               onClick={onOpenQuiz}
-              className="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 hover:bg-emerald-500/30 text-emerald-300 text-xs font-semibold flex items-center gap-1.5"
+              className="px-2.5 py-1 rounded-xl bg-emerald-500/20 border border-emerald-500/40 hover:bg-emerald-500/30 text-emerald-300 text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap"
             >
-              <CheckCircle className="w-3.5 h-3.5" />
+              <CheckCircle className="w-3 h-3" />
               <span>Practice MCQs</span>
             </button>
           </div>
@@ -500,7 +509,7 @@ export const SeniorAcademicUI: React.FC<SeniorAcademicUIProps> = ({
       </div>
 
       {/* Right Split Panel: Formula Cheat-Sheet, Derivation Scratchpad & Exam Tips */}
-      <div className="w-full lg:w-96 flex flex-col bg-slate-900 border-t lg:border-t-0 border-slate-800">
+      <div className="w-full xl:w-80 2xl:w-96 flex flex-col bg-slate-900 border-t xl:border-t-0 border-slate-800 shrink-0">
         
         {/* Navigation Tabs */}
         <div className="flex border-b border-slate-800 text-xs font-semibold bg-slate-950/60">

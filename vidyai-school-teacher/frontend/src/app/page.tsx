@@ -945,38 +945,40 @@ export default function Home() {
       <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden relative">
         
         {/* Top Portal Navigation Header Bar */}
-        <header className="bg-white border-b border-[#E5E3DC] px-3 sm:px-4 py-2 flex items-center justify-between gap-2 z-30 shadow-2xs">
-          <div className="flex items-center gap-1.5 min-w-0 overflow-x-auto scrollbar-none">
+        <header className="bg-white border-b border-[#E5E3DC] px-2.5 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 z-30 shadow-2xs">
+          <div className="flex items-center flex-wrap gap-1 min-w-0">
             {!isSidebarOpen && (
               <button
                 onClick={() => setIsSidebarOpen(true)}
                 className="p-1.5 px-2 rounded-xl bg-[#FAF9F5] hover:bg-[#F3F1EC] border border-[#E5E3DC] text-[#6B6862] hover:text-[#1F1E1D] transition-all flex items-center gap-1 shrink-0"
                 title="Open sidebar"
               >
-                <PanelLeftOpen className="w-4 h-4" />
-                <span className="text-xs font-bold text-[#1F1E1D]">Std {grade}</span>
+                <PanelLeftOpen className="w-3.5 h-3.5" />
+                <span className="text-[11px] font-bold text-[#1F1E1D]">Std {grade}</span>
               </button>
             )}
 
             <button
               onClick={() => setViewMode('chat')}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1 whitespace-nowrap shrink-0 ${
                 viewMode === 'chat'
                   ? 'bg-[#C96442] text-white shadow-xs'
                   : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] border border-[#E5E3DC]'
               }`}
+              title="AI Classroom"
             >
               <MessageSquare className="w-3.5 h-3.5" />
-              <span>AI Classroom</span>
+              <span>Classroom</span>
             </button>
 
             <button
               onClick={() => setViewMode('dashboard')}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1 whitespace-nowrap shrink-0 ${
                 viewMode === 'dashboard'
                   ? 'bg-[#C96442] text-white shadow-xs'
                   : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] border border-[#E5E3DC]'
               }`}
+              title="Student Dashboard"
             >
               <BarChart3 className="w-3.5 h-3.5" />
               <span>Dashboard</span>
@@ -984,11 +986,12 @@ export default function Home() {
 
             <button
               onClick={() => setViewMode('notebook')}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1 whitespace-nowrap shrink-0 ${
                 viewMode === 'notebook'
                   ? 'bg-[#C96442] text-white shadow-xs'
                   : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] border border-[#E5E3DC]'
               }`}
+              title="Study Notebook"
             >
               <Bookmark className="w-3.5 h-3.5" />
               <span>Notebook</span>
@@ -996,26 +999,28 @@ export default function Home() {
 
             <button
               onClick={() => setViewMode('papers')}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1 whitespace-nowrap shrink-0 ${
                 viewMode === 'papers'
                   ? 'bg-[#C96442] text-white shadow-xs'
                   : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] border border-[#E5E3DC]'
               }`}
+              title="GSEB Past Papers"
             >
               <FileText className="w-3.5 h-3.5" />
-              <span>GSEB Papers</span>
+              <span>Papers</span>
             </button>
 
             <button
               onClick={() => setViewMode('test_center')}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1 whitespace-nowrap shrink-0 ${
                 viewMode === 'test_center'
                   ? 'bg-[#C96442] text-white shadow-xs'
                   : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] border border-[#E5E3DC]'
               }`}
+              title="Test Center"
             >
               <Award className="w-3.5 h-3.5" />
-              <span>Test Center</span>
+              <span>Tests</span>
             </button>
           </div>
 
@@ -1030,7 +1035,7 @@ export default function Home() {
 
             <button
               onClick={() => setNeedsStandardSelection(true)}
-              className="px-2.5 py-1.5 text-xs font-bold rounded-xl bg-[#FBF0EB] text-[#C96442] border border-[#C96442]/20 hover:bg-[#F5E6DF] transition-colors flex items-center gap-1 shadow-2xs whitespace-nowrap"
+              className="px-2 py-1.5 text-[11px] sm:text-xs font-bold rounded-xl bg-[#FBF0EB] text-[#C96442] border border-[#C96442]/20 hover:bg-[#F5E6DF] transition-colors flex items-center gap-1 shadow-2xs whitespace-nowrap"
               title="Change Standard (Class 1–12)"
             >
               <span>Class {grade}</span>
