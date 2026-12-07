@@ -68,6 +68,13 @@ export const SeniorAcademicUI: React.FC<SeniorAcademicUIProps> = ({
   );
   const getSubjectFollowups = (g: number, sub: string): string[] => {
     const s = sub.toLowerCase();
+    if (s.includes('soc')) {
+      return [
+        "Explain architectural heritage of Modhera & Lothal",
+        "Describe causes and impact of the Revolt of 1857",
+        "High-yield 3-mark GSEB Social Science questions"
+      ];
+    }
     if (s.includes('math')) {
       if (g <= 10) {
         return [
@@ -108,13 +115,6 @@ export const SeniorAcademicUI: React.FC<SeniorAcademicUIProps> = ({
         "Explain DNA replication mechanism",
         "Compare aerobic and anaerobic respiration",
         "Important GSEB Biology labelled diagrams"
-      ];
-    }
-    if (s.includes('soc')) {
-      return [
-        "Explain architectural heritage of Modhera & Lothal",
-        "Describe causes and impact of the Revolt of 1857",
-        "High-yield 3-mark GSEB Social Science questions"
       ];
     }
     return [
