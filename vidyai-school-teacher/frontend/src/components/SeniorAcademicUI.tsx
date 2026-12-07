@@ -309,9 +309,9 @@ export const SeniorAcademicUI: React.FC<SeniorAcademicUIProps> = ({
       { name: "Binary to Decimal", formula: "N = \\sum_{i=0}^{n-1} b_i 2^i", desc: "Radix-2 positional numeral expansion" }
     ],
     "Social Science": [
-      { name: "Lothal & Dholavira (Harappan)", formula: "\\text{c. 2400 BCE — Ancient Port & Rainwater Harvesting}", desc: "Key UNESCO & archaeological heritage sites of Gujarat (Ch. 1 & 3)" },
+      { name: "Lothal & Dholavira (Harappan)", formula: "\\text{c. 2400 BCE — Ancient Port \\& Rainwater Harvesting}", desc: "Key UNESCO & archaeological heritage sites of Gujarat (Ch. 1 & 3)" },
       { name: "Mughal Architecture Zenith", formula: "\\text{Shah Jahan (1628–1658 CE) — Golden Age}", desc: "Taj Mahal, Red Fort & Pietra Dura marble inlay craftsmanship" },
-      { name: "Consumer Protection & Rights", formula: "\\text{Right to Safety, Information, Choice & Redressal}", desc: "COPRA Act awareness & consumer forum tiers (District, State, National)" }
+      { name: "Consumer Protection & Rights", formula: "\\text{Right to Safety, Information, Choice \\& Redressal}", desc: "COPRA Act awareness & consumer forum tiers (District, State, National)" }
     ],
     English: [
       { name: "Active to Passive Voice", formula: "\\text{Object} + \\text{be} + V_3 + \\text{by} + \\text{Subject}", desc: "Standard transformation rule for GSEB Grammar Section" },

@@ -49,7 +49,7 @@ export const GradeSelector: React.FC<GradeSelectorProps> = ({
   const isSenior = grade >= 9;
 
   return (
-    <header className={`sticky top-0 z-30 transition-colors duration-200 border-b ${
+    <header className={`relative z-20 transition-colors duration-200 border-b ${
       isPrimary 
         ? 'bg-gradient-to-r from-amber-50 via-rose-50 to-sky-50 border-amber-200 shadow-sm' 
         : 'bg-slate-900 border-slate-800 shadow-sm'
