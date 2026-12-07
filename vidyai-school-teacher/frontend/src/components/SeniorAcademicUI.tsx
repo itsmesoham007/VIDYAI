@@ -66,11 +66,67 @@ export const SeniorAcademicUI: React.FC<SeniorAcademicUIProps> = ({
   const [scratchpadText, setScratchpadText] = useState(
     '// Rough Work & Derivation Scratchpad\n// Step 1: Write given values in SI units\n'
   );
-  const [suggestedFollowups, setSuggestedFollowups] = useState<string[]>([
-    "Derive Coulomb's Law from Gauss's Law",
-    "Calculate electric flux through a cylinder",
-    "High-yield 3-mark Board exam questions"
-  ]);
+  const getSubjectFollowups = (g: number, sub: string): string[] => {
+    const s = sub.toLowerCase();
+    if (s.includes('math')) {
+      if (g <= 10) {
+        return [
+          "Solve quadratic equation using discriminant formula",
+          "Prove √5 is irrational for GSEB Board exam",
+          "Find nth term and sum of an Arithmetic Progression"
+        ];
+      }
+      return [
+        "Differentiate sin²(3x) using Chain Rule",
+        "Evaluate definite integral properties",
+        "High-yield HSC Mathematics 4-mark problems"
+      ];
+    }
+    if (s.includes('phys') || s.includes('sci')) {
+      if (g <= 10) {
+        return [
+          "State Ohm's Law and draw V-I graph",
+          "Explain refraction through a glass prism",
+          "Balance chemical equations with examples"
+        ];
+      }
+      return [
+        "Derive Coulomb's Law from Gauss's Law",
+        "Calculate electric flux through a cylinder",
+        "High-yield 3-mark Board exam questions"
+      ];
+    }
+    if (s.includes('chem')) {
+      return [
+        "Explain Nernst Equation and EMF calculation",
+        "Compare SN1 and SN2 reaction mechanisms",
+        "High-yield GSEB Chemistry named reactions"
+      ];
+    }
+    if (s.includes('bio')) {
+      return [
+        "Explain DNA replication mechanism",
+        "Compare aerobic and anaerobic respiration",
+        "Important GSEB Biology labelled diagrams"
+      ];
+    }
+    if (s.includes('soc')) {
+      return [
+        "Explain architectural heritage of Modhera & Lothal",
+        "Describe causes and impact of the Revolt of 1857",
+        "High-yield 3-mark GSEB Social Science questions"
+      ];
+    }
+    return [
+      `Key GSEB Standard ${g} ${sub} summary`,
+      `High-yield 3-mark Board exam questions`,
+      `Important definitions & marking scheme tips`
+    ];
+  };
+
+  const [suggestedFollowups, setSuggestedFollowups] = useState<string[]>(() =>
+    getSubjectFollowups(grade, subject)
+  );
 
   // Voice State
   const [isListening, setIsListening] = useState<boolean>(false);
@@ -142,6 +198,7 @@ export const SeniorAcademicUI: React.FC<SeniorAcademicUIProps> = ({
         timestamp: Date.now()
       }
     ]);
+    setSuggestedFollowups(getSubjectFollowups(grade, subject));
   }, [grade, subject]);
 
   useEffect(() => {
@@ -229,12 +286,19 @@ export const SeniorAcademicUI: React.FC<SeniorAcademicUIProps> = ({
       { name: "Hardy-Weinberg Principle", formula: "p^2 + 2pq + q^2 = 1", desc: "Genetic equilibrium in large population" },
       { name: "Cardiac Output", formula: "\\text{Cardiac Output} = \\text{Stroke Volume} \\times \\text{Heart Rate}", desc: "Volume of blood pumped by ventricles per min (~5L)" }
     ],
-    Mathematics: [
-      { name: "Quadratic Formula", formula: "x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}", desc: "Roots of ax² + bx + c = 0" },
-      { name: "Integration by Parts", formula: "\\int u \\, dv = u v - \\int v \\, du", desc: "Product rule for definite/indefinite integrals" },
-      { name: "Derivative Definition", formula: "f'(x) = \\lim_{h \\to 0} \\frac{f(x+h) - f(x)}{h}", desc: "First principle of differentiation" },
-      { name: "Euler's Formula", formula: "e^{i \\theta} = \\cos\\theta + i\\sin\\theta", desc: "Relationship between trigonometric and exponential forms" }
-    ],
+    Mathematics: grade <= 10
+      ? [
+          { name: "Quadratic Formula", formula: "x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}", desc: "Roots of ax² + bx + c = 0 (SSC Ch. 4)" },
+          { name: "Arithmetic Progression (nth term)", formula: "a_n = a + (n - 1)d", desc: "General term of an AP with first term a and difference d" },
+          { name: "Distance Formula", formula: "d = \\sqrt{(x_2 - x_1)^2 + (y_2 - y_1)^2}", desc: "Distance between two points in Coordinate Geometry" },
+          { name: "Pythagoras Theorem", formula: "AC^2 = AB^2 + BC^2", desc: "Right-angled triangle hypotenuse relation" }
+        ]
+      : [
+          { name: "Quadratic Formula", formula: "x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}", desc: "Roots of ax² + bx + c = 0" },
+          { name: "Integration by Parts", formula: "\\int u \\, dv = u v - \\int v \\, du", desc: "Product rule for definite/indefinite integrals" },
+          { name: "Derivative Definition", formula: "f'(x) = \\lim_{h \\to 0} \\frac{f(x+h) - f(x)}{h}", desc: "First principle of differentiation" },
+          { name: "Euler's Formula", formula: "e^{i \\theta} = \\cos\\theta + i\\sin\\theta", desc: "Relationship between trigonometric and exponential forms" }
+        ],
     Science: [
       { name: "Ohm's Law", formula: "V = I \\cdot R", desc: "Potential difference across conductor" },
       { name: "Specific Heat", formula: "Q = m \\cdot c \\cdot \\Delta T", desc: "Heat absorbed or liberated" },
@@ -255,7 +319,7 @@ export const SeniorAcademicUI: React.FC<SeniorAcademicUIProps> = ({
       <div className="flex-1 flex flex-col border-r border-slate-800 bg-slate-950/80 min-w-0">
         
         {/* Academic Channel Header */}
-        <div className="px-6 py-3.5 border-b border-slate-800 bg-slate-900/90 flex items-center justify-between">
+        <div className="px-4 sm:px-6 py-3 border-b border-slate-800 bg-slate-900/90 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-blue-600/30 border border-blue-500/40 text-blue-400 flex items-center justify-center font-bold text-sm">
               PV

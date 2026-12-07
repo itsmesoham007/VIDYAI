@@ -140,7 +140,7 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
   // Synchronize messages when activeSession changes
   useEffect(() => {
     if (activeSession) {
-      setMessages(activeSession.messages || []);
+      setMessages([...(activeSession.messages || [])]);
       setStreamingText('');
       setFollowups([]);
       setCitations([]);
@@ -342,7 +342,13 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
             image_url: imgMatch ? imgMatch[2] : undefined,
             action_type: imgMatch ? 'generate_image' : undefined
           };
-          setMessages(prev => [...prev, assistantMsg]);
+          setMessages(prev => {
+            const last = prev[prev.length - 1];
+            if (last && last.role === 'assistant' && last.content === accumulated) {
+              return prev;
+            }
+            return [...prev, assistantMsg];
+          });
           setStreamingText('');
           onSaveMessage?.('assistant', accumulated, {
             image_url: assistantMsg.image_url,

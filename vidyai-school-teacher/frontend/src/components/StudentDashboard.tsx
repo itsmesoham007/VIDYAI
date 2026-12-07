@@ -59,8 +59,8 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   const loadDashboardData = async () => {
     setLoading(true);
     try {
-      // 1. Ensure student profile is registered & active
-      await api.getPortalProfile(studentName || 'GSEB Student', grade);
+      // 1. Ensure student profile is registered & active using matching studentId key
+      await api.getPortalProfile(studentName || 'Student', grade);
 
       // 2. Fetch stats
       const statsRes = await api.getPortalStats(studentId, grade);
@@ -70,11 +70,17 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
       const masteryRes = await api.getPortalMastery(studentId, grade);
       setChapters(masteryRes.chapters || []);
 
-      // Auto-expand the first 2 subjects
+      // Auto-expand the first 3 subjects
       if (statsRes.stats?.subjects?.length > 0) {
         const initialExpand: { [k: string]: boolean } = {};
         statsRes.stats.subjects.slice(0, 3).forEach(s => {
           initialExpand[s.subject] = true;
+        });
+        setExpandedSubjects(initialExpand);
+      } else if (masteryRes.chapters?.length > 0) {
+        const initialExpand: { [k: string]: boolean } = {};
+        Array.from(new Set(masteryRes.chapters.map(c => c.subject))).slice(0, 3).forEach(sub => {
+          initialExpand[sub] = true;
         });
         setExpandedSubjects(initialExpand);
       }
@@ -228,7 +234,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
             </div>
             <div className="text-2xl font-bold text-emerald-800 mt-2">{masteredCh}</div>
-            <div className="text-[11px] text-emerald-600 mt-0.5">Confidence $\ge$ 80%</div>
+            <div className="text-[11px] text-emerald-600 mt-0.5">Confidence ≥ 80%</div>
           </div>
 
           <div className="bg-white p-4 rounded-xl border border-[#E5E3DC] shadow-2xs">

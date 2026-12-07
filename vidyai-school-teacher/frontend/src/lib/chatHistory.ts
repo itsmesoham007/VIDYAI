@@ -87,12 +87,15 @@ export class VidyAIChatHistory {
       session = this.startNewConversation(currentStandard, currentSubject);
     }
 
-    session.messages.push({
-      role,
-      content,
-      timestamp: Date.now(),
-      ...extraProps
-    });
+    session.messages = [
+      ...session.messages,
+      {
+        role,
+        content,
+        timestamp: Date.now(),
+        ...extraProps
+      }
+    ];
 
     // Auto-generate title from the first user prompt
     if (role === 'user' && (session.title === 'New Conversation' || !session.title)) {

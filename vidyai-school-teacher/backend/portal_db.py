@@ -268,6 +268,31 @@ def get_chapter_mastery(student_id: str, standard: int, subject: Optional[str] =
     conn = get_db_connection()
     cursor = conn.cursor()
 
+    cursor.execute(
+        "SELECT COUNT(*) as cnt FROM chapter_mastery WHERE student_id = ? AND standard = ?",
+        (student_id, standard)
+    )
+    existing_cnt = cursor.fetchone()["cnt"]
+    conn.close()
+
+    if existing_cnt == 0:
+        # Ensure student row exists before seeding chapters
+        conn2 = get_db_connection()
+        c2 = conn2.cursor()
+        c2.execute("SELECT id FROM students WHERE id = ?", (student_id,))
+        if c2.fetchone() is None:
+            display_name = student_id.replace("stu_", "").replace("_", " ").title() or "Student"
+            c2.execute("""
+                INSERT OR IGNORE INTO students (id, name, standard, stream, school_name, target_score, daily_target_minutes, streak_count, last_active_date, created_at)
+                VALUES (?, ?, ?, 'General', 'GSEB English Medium School', 90, 45, 1, ?, ?)
+            """, (student_id, display_name, standard, _get_today_str(), datetime.datetime.now().isoformat()))
+            conn2.commit()
+        conn2.close()
+        ensure_chapters_seeded(student_id, standard)
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
     if subject and subject.strip():
         cursor.execute("""
             SELECT * FROM chapter_mastery 
@@ -505,6 +530,16 @@ def get_portal_stats(student_id: str, standard: int) -> Dict[str, Any]:
     """Computes comprehensive syllabus mastery stats for the student dashboard."""
     conn = get_db_connection()
     cursor = conn.cursor()
+
+    cursor.execute(
+        "SELECT COUNT(*) as cnt FROM chapter_mastery WHERE student_id = ? AND standard = ?",
+        (student_id, standard)
+    )
+    if cursor.fetchone()["cnt"] == 0:
+        conn.close()
+        ensure_chapters_seeded(student_id, standard)
+        conn = get_db_connection()
+        cursor = conn.cursor()
 
     cursor.execute("SELECT * FROM students WHERE id = ?", (student_id,))
     student_row = cursor.fetchone()

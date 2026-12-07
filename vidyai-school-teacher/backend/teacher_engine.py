@@ -1797,6 +1797,7 @@ class TeacherEngine:
             system_prompt = (
                 f"Generate a {num_questions}-question multiple-choice quiz strictly grounded in the GSEB English Medium curriculum "
                 f"for Standard {grade} {effective_subject} on topic '{topic}'.\n"
+                "Format mathematical expressions using KaTeX inline $...$ syntax (e.g. $x^3 y^2$, $\\sqrt{5}$) rather than unescaped '*' or plain 'sqrt()'.\n"
                 "Return strictly valid JSON with format:\n"
                 "{\n"
                 "  \"title\": \"GSEB Standard <grade> <Subject>: <Topic>\",\n"

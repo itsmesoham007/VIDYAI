@@ -54,7 +54,7 @@ export const GradeSelector: React.FC<GradeSelectorProps> = ({
         ? 'bg-gradient-to-r from-amber-50 via-rose-50 to-sky-50 border-amber-200 shadow-sm' 
         : 'bg-slate-900 border-slate-800 shadow-sm'
     }`}>
-      <div className="w-full px-4 py-2.5 flex items-center justify-between gap-3">
+      <div className="w-full px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
         {/* Brand & Grade Tier Indicator */}
         <div className="flex items-center gap-2.5 flex-shrink-0">
           <div className={`w-8 h-8 rounded-xl flex items-center justify-center shadow-sm ${

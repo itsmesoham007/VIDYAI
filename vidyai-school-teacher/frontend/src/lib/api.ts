@@ -437,6 +437,7 @@ export const api = {
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
+      let streamCompleted = false;
 
       while (true) {
         const { value, done } = await reader.read();
@@ -451,6 +452,7 @@ export const api = {
           if (trimmed.startsWith('data: ')) {
             const dataStr = trimmed.slice(6);
             if (dataStr === '[DONE]') {
+              streamCompleted = true;
               if (onDone) onDone();
               return;
             }
@@ -465,7 +467,10 @@ export const api = {
           }
         }
       }
-      if (onDone) onDone();
+      if (!streamCompleted) {
+        streamCompleted = true;
+        if (onDone) onDone();
+      }
     } catch (err) {
       if (onError) onError(err);
       else console.error('Streaming error:', err);
