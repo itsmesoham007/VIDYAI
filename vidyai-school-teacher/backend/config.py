@@ -16,8 +16,8 @@ load_dotenv(override=True)
 
 # API Keys & Service Config
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
-GEMINI_FALLBACK_MODELS = ["gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-3-flash-preview", "gemini-flash-lite-latest"]
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
+GEMINI_FALLBACK_MODELS = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-flash-lite-latest"]
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "text-embedding-004")
 HOST = os.getenv("HOST", "0.0.0.0")
 PORT = int(os.getenv("PORT", "8000"))
@@ -89,30 +89,80 @@ LANGUAGE_INSTRUCTIONS = {
     "gu": "Respond in polite Gujarati script while keeping core GSEB textbook terms and English syllabus definitions clear."
 }
 
-# Core GSEB English Medium Subjects by Standard (Class 1 to 12)
+# Canonical GSEB English Medium Subjects by Standard (Class 1 to 12)
 def get_subjects_for_grade(grade: int) -> List[str]:
     """
-    Returns the exact GSEB English Medium subjects for the given standard (1 to 12).
-    - Std 1 to 2: English (First Language), Mathematics
-    - Std 3 to 5: English (First Language), Mathematics, Environmental Studies (EVS)
-    - Std 6 to 8: English, Mathematics, Science, Social Science
-    - Std 9 to 10: English, Mathematics, Science, Social Science, Computer Studies
-    - Std 11 to 12: Physics, Chemistry, Biology, Mathematics, English, Computer Studies
+    Returns the complete, canonical GSEB English Medium subjects for the given standard (1 to 12)
+    covering Primary (Std 1-5), Middle (Std 6-8), Secondary (Std 9-10), and Senior Secondary
+    Science, Commerce, and Arts streams (Std 11-12).
     """
     if grade in (1, 2):
-        return ["English (First Language)", "Mathematics"]
+        return [
+            "English (First Language)",
+            "Mathematics",
+            "Environmental Studies (EVS)",
+            "Hindi (Second Language)",
+            "Gujarati (Second Language)",
+        ]
     elif 3 <= grade <= 5:
-        return ["English (First Language)", "Mathematics", "Environmental Studies (EVS)"]
+        return [
+            "English (First Language)",
+            "Mathematics",
+            "Environmental Studies (EVS)",
+            "Computer Studies",
+            "Hindi (Second Language)",
+            "Gujarati (Second Language)",
+        ]
     elif 6 <= grade <= 8:
-        return ["English", "Mathematics", "Science", "Social Science"]
+        return [
+            "Mathematics",
+            "Science & Technology",
+            "Social Science",
+            "English",
+            "Computer Studies",
+            "Hindi (Second Language)",
+            "Gujarati (Second Language)",
+            "Sanskrit (Second Language)",
+        ]
     elif 9 <= grade <= 10:
-        return ["English", "Mathematics", "Science", "Social Science", "Computer Studies"]
+        return [
+            "Mathematics",
+            "Science & Technology",
+            "Social Science",
+            "English",
+            "Computer Studies",
+            "Elements of Book Keeping",
+            "Hindi (Second Language)",
+            "Gujarati (Second Language)",
+            "Sanskrit (Second Language)",
+        ]
     elif 11 <= grade <= 12:
-        return ["Physics", "Chemistry", "Biology", "Mathematics", "English", "Computer Studies"]
-    return ["English", "Mathematics", "Science"]
+        return [
+            "Physics",
+            "Chemistry",
+            "Biology",
+            "Mathematics",
+            "English",
+            "Computer Studies",
+            "Elements of Accounts",
+            "Statistics",
+            "Economics",
+            "Organization of Commerce & Management (OCM)",
+            "Commercial Correspondence & Secretarial Practice (CC & SP)",
+            "History",
+            "Geography",
+            "Political Science",
+            "Psychology",
+            "Sociology",
+            "Philosophy",
+            "Hindi (Second Language)",
+            "Gujarati (Second Language)",
+            "Sanskrit (Second Language)",
+        ]
+    return ["English", "Mathematics", "Science & Technology"]
 
 SUBJECTS_BY_GRADE: Dict[str, List[str]] = {
-    "primary": ["English (First Language)", "Mathematics", "Environmental Studies (EVS)"],
-    "middle": ["English", "Mathematics", "Science", "Social Science"],
-    "senior": ["Physics", "Chemistry", "Biology", "Mathematics", "English", "Computer Studies"]
+    "primary": get_subjects_for_grade(4),
+    "middle": get_subjects_for_grade(7),
+    "senior": get_subjects_for_grade(12),
 }

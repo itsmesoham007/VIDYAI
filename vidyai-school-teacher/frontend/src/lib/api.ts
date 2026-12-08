@@ -19,6 +19,7 @@ export function getApiBase(): string {
 export interface ChatMessage {
   role: 'user' | 'assistant' | 'system';
   content: string;
+  subject?: string;
   timestamp?: number;
   is_out_of_scope?: boolean;
   grade_tier?: 'primary' | 'middle' | 'senior';

@@ -538,7 +538,23 @@ def get_curriculum_topics(grade: int = 10, subject: str = "Physics"):
     }
 
     curriculum_for_grade = syllabi.get(grade, {})
-    topics = curriculum_for_grade.get(subject, [
+    lookup_subject = subject
+    if lookup_subject not in curriculum_for_grade:
+        low = subject.lower()
+        if "science" in low and "social" not in low and "political" not in low and "computer" not in low and "Science" in curriculum_for_grade:
+            lookup_subject = "Science"
+        elif low.startswith("math") and "Mathematics" in curriculum_for_grade:
+            lookup_subject = "Mathematics"
+        elif low.startswith("english") and "English" in curriculum_for_grade:
+            lookup_subject = "English"
+        elif low.startswith("english") and "English (First Language)" in curriculum_for_grade:
+            lookup_subject = "English (First Language)"
+        elif low.startswith("physics") and "Physics" in curriculum_for_grade:
+            lookup_subject = "Physics"
+        elif low.startswith("chemistry") and "Chemistry" in curriculum_for_grade:
+            lookup_subject = "Chemistry"
+
+    topics = curriculum_for_grade.get(lookup_subject, [
         f"{subject} Chapter 1: Core Principles & Definitions",
         f"{subject} Chapter 2: Key Concepts & Theorems",
         f"{subject} Chapter 3: Numerical Problem Solving",

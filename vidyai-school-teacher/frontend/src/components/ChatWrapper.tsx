@@ -36,6 +36,7 @@ import {
   stopSpeech 
 } from '@/lib/speech';
 import { VidyAILogo } from '@/components/VidyAILogo';
+import { getCanonicalSubjectsForGrade, resolveCanonicalSubject } from '@/lib/subjects';
 
 interface ChatWrapperProps {
   initialGrade?: number;
@@ -46,7 +47,7 @@ interface ChatWrapperProps {
   studentName?: string;
   activeSession?: ChatSession | null;
   onSaveMessage?: (role: 'user' | 'assistant', content: string, extra?: Partial<ChatMessage>) => void;
-  onNewSession?: () => void;
+  onNewSession?: (targetSubject?: string, targetGrade?: number) => void;
   onGradeChange?: (grade: number) => void;
   onSubjectChange?: (subject: string) => void;
   onOpenDoubtUpload?: () => void;
@@ -111,16 +112,8 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortControllerRef = useRef<boolean>(false);
 
-  // GSEB English Medium Subject Mapping per Standard
-  const getSubjectsForGrade = (g: number): string[] => {
-    if (g <= 2) return ['English (First Language)', 'Mathematics'];
-    if (g <= 5) return ['English (First Language)', 'Mathematics', 'Environmental Studies (EVS)'];
-    if (g <= 8) return ['English', 'Mathematics', 'Science', 'Social Science'];
-    if (g <= 10) return ['English', 'Mathematics', 'Science', 'Social Science', 'Computer Studies'];
-    return ['Physics', 'Chemistry', 'Biology', 'Mathematics', 'English', 'Computer Studies'];
-  };
-
-  const availableSubjects = getSubjectsForGrade(grade);
+  // Canonical GSEB English Medium Subject Mapping per Standard (Std 1 to 12)
+  const availableSubjects = getCanonicalSubjectsForGrade(grade);
 
   // Synchronize with prop updates
   useEffect(() => {
@@ -131,10 +124,13 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
   }, [initialGrade]);
 
   useEffect(() => {
-    if (initialSubject !== undefined && initialSubject !== subject) {
-      setSubject(initialSubject);
+    if (initialSubject !== undefined) {
+      const resolved = resolveCanonicalSubject(grade, initialSubject);
+      if (resolved !== subject) {
+        setSubject(resolved);
+      }
     }
-  }, [initialSubject]);
+  }, [initialSubject, grade]);
 
   useEffect(() => {
     if (initialPrompt) {
@@ -156,18 +152,24 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
       stopSpeech();
       setSpeakingIndex(null);
 
-      // If activeSession has specific standard and subject, align local state
+      let targetGrade = grade;
       if (activeSession.standard) {
         const match = activeSession.standard.match(/\d+/);
         if (match) {
           const parsed = parseInt(match[0], 10);
-          if (parsed >= 1 && parsed <= 12 && parsed !== grade) {
-            setGrade(parsed);
+          if (parsed >= 1 && parsed <= 12) {
+            targetGrade = parsed;
+            if (parsed !== grade) {
+              setGrade(parsed);
+            }
           }
         }
       }
-      if (activeSession.subject && activeSession.subject !== subject) {
-        setSubject(activeSession.subject);
+      if (activeSession.subject) {
+        const resolved = resolveCanonicalSubject(targetGrade, activeSession.subject);
+        if (resolved !== subject) {
+          setSubject(resolved);
+        }
       }
     } else {
       setMessages([]);
@@ -178,9 +180,9 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
 
   // Adjust subject when standard changes
   useEffect(() => {
-    const validSubjects = getSubjectsForGrade(grade);
+    const validSubjects = getCanonicalSubjectsForGrade(grade);
     if (!validSubjects.includes(subject)) {
-      const nextSubj = validSubjects[0];
+      const nextSubj = resolveCanonicalSubject(grade, subject);
       setSubject(nextSubj);
       onSubjectChange?.(nextSubj);
     }
@@ -189,16 +191,28 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
   const handleGradeChange = (newGrade: number) => {
     setGrade(newGrade);
     onGradeChange?.(newGrade);
-    const validSubjs = getSubjectsForGrade(newGrade);
+    const validSubjs = getCanonicalSubjectsForGrade(newGrade);
     if (!validSubjs.includes(subject)) {
-      setSubject(validSubjs[0]);
-      onSubjectChange?.(validSubjs[0]);
+      const nextSubj = resolveCanonicalSubject(newGrade, subject);
+      setSubject(nextSubj);
+      onSubjectChange?.(nextSubj);
     }
   };
 
   const handleSubjectChange = (newSubj: string) => {
+    if (newSubj === subject) return;
     setSubject(newSubj);
     onSubjectChange?.(newSubj);
+    // Isolate conversation history when switching subjects during an active chat
+    if (messages.length > 0) {
+      stopSpeech();
+      setSpeakingIndex(null);
+      setMessages([]);
+      setStreamingText('');
+      setFollowups([]);
+      setCitations([]);
+      onNewSession?.(newSubj, grade);
+    }
   };
 
   // Check backend health on mount
@@ -288,28 +302,31 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
       setConsultingGrade(grade);
     }
 
-    // Auto-detect or align subject to the active standard
-    let activeSubject = subject;
-    const subjectsForActive = getSubjectsForGrade(activeGrade);
-    const matchedSubject = subjectsForActive.find(s => {
-      const lower = s.toLowerCase();
-      const baseSub = lower.split(' ')[0]; // 'english', 'mathematics', etc.
-      return textToSend.toLowerCase().includes(lower) || textToSend.toLowerCase().includes(baseSub);
-    });
-    if (matchedSubject) {
-      activeSubject = matchedSubject;
-      setSubject(matchedSubject);
-      onSubjectChange?.(matchedSubject);
+    // Strictly preserve the user's selected Subject unless they write an explicit switch command
+    const subjectsForActive = getCanonicalSubjectsForGrade(activeGrade);
+    let activeSubject = resolveCanonicalSubject(activeGrade, subject);
+    const explicitSwitch = textToSend.match(/^\s*(?:please\s+)?(?:switch|change)(?:\s+(?:the\s+)?subject)?\s+to\s+([a-z0-9\s&()]+)/i);
+    if (explicitSwitch) {
+      const requested = explicitSwitch[1].trim().toLowerCase();
+      const targetMatch = subjectsForActive.find(
+        (s) => s.toLowerCase() === requested || s.toLowerCase().includes(requested)
+      );
+      if (targetMatch && targetMatch !== activeSubject) {
+        activeSubject = targetMatch;
+        setSubject(targetMatch);
+        onSubjectChange?.(targetMatch);
+      }
     } else if (!subjectsForActive.includes(activeSubject)) {
       activeSubject = subjectsForActive[0];
       setSubject(activeSubject);
       onSubjectChange?.(activeSubject);
     }
 
-    const userMsg: ChatMessage = { role: 'user', content: textToSend };
+    const userMsg: ChatMessage = { role: 'user', content: textToSend, subject: activeSubject };
     const nextHistory = [...messages, userMsg];
+    const apiMessages = nextHistory.filter((m) => !m.subject || m.subject === activeSubject);
     setMessages(nextHistory);
-    onSaveMessage?.('user', textToSend);
+    onSaveMessage?.('user', textToSend, { subject: activeSubject });
     setInputText('');
     if (textareaRef.current) textareaRef.current.style.height = 'auto';
     setIsLoading(true);
@@ -328,7 +345,7 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
       let accumulated = '';
       await api.chatStream(
         {
-          messages: nextHistory,
+          messages: apiMessages,
           grade: activeGrade,
           subject: activeSubject,
           student_name: studentName,
@@ -360,6 +377,7 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
           });
           setStreamingText('');
           onSaveMessage?.('assistant', accumulated, {
+            subject: activeSubject,
             image_url: assistantMsg.image_url,
             action_type: assistantMsg.action_type
           });
@@ -373,7 +391,7 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
           console.warn('Stream failed or completed, falling back to standard chat:', error);
           try {
             const data = await api.chat({
-              messages: nextHistory,
+              messages: apiMessages,
               grade: activeGrade,
               subject: activeSubject,
               student_name: studentName,
@@ -910,7 +928,7 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
               value={inputText}
               onChange={handleInputChange}
               onKeyDown={handleKeyDown}
-              placeholder={`Ask VidyAI about Standard ${grade} ${subject} (e.g. explain Shah Jahan, solve equations, clarify concepts)...`}
+              placeholder={`Ask anything about Standard ${grade} ${subject}...`}
               rows={1}
               className="w-full bg-transparent text-sm text-[#1F1E1D] placeholder-[#949088] focus:outline-none resize-none max-h-44 py-1 leading-relaxed"
             />

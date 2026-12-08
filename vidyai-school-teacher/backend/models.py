@@ -10,7 +10,7 @@ class ChatRequest(BaseModel):
     messages: List[ChatMessage]
     student_name: Optional[str] = Field(default=None, description="Name of student to address warmly")
     grade: int = Field(default=10, ge=1, le=12, description="Class / Standard 1 to 12")
-    subject: str = Field(default="Physics", description="GSEB English Medium Subject name")
+    subject: str = Field(default="", description="GSEB English Medium Subject name")
     topic: Optional[str] = Field(default="", description="Specific chapter or syllabus topic")
     language: str = Field(default="en", description="'en', 'hinglish', 'hi', 'gu'")
     socratic_mode: bool = Field(default=True, description="Whether to guide Socratically vs direct answer")

@@ -104,19 +104,14 @@ In GSEB Standard 10 Social Science, Chapter 3 investigates: **Town planning of H
 - **Subject**: Social Science
 - **Core Concepts & Learning Outcomes**: Vedas, Upanishads, Epics (Ramayana, Mahabharata), Buddhist Tripitaka, Sangam literature, ancient universities (Takshashila, Nalanda, Vallabhi in Gujarat)
 
-### Comprehensive Study Notes: Electricity and Circuit Laws
+### Comprehensive Study Notes: Literary Heritage of India
 
-#### 1. Ohm's Law:
-At constant temperature, the electric current (I) flowing through a metallic conductor is directly proportional to the potential difference (V) across its ends:
-$$V = I \cdot R$$
-where R is the resistance of the conductor in ohms (\Omega). Resistance depends on material resistivity (\rho), length (L), and cross-sectional area (A): $R = \rho \frac{L}{A}$.
+In GSEB Standard 10 Social Science, Chapter 4 investigates: **Vedas, Upanishads, Epics (Ramayana, Mahabharata), Buddhist Tripitaka, Sangam literature, ancient universities (Takshashila, Nalanda, Vallabhi in Gujarat)**.
 
-#### 2. Resistors in Series and Parallel:
-- **Series Combination**: Current remains constant throughout; equivalent resistance $R_s = R_1 + R_2 + R_3$.
-- **Parallel Combination**: Potential difference remains constant; equivalent resistance $\frac{1}{R_p} = \frac{1}{R_1} + \frac{1}{R_2} + \frac{1}{R_3}$.
-
-#### 3. Joule's Law of Heating:
-Heat produced in a resistor is directly proportional to square of current, resistance, and time: $H = I^2 R t$ joules.
+#### Core Principles & Educational Foundation:
+1. **Conceptual Definition**: Students explore the foundational definitions, scientific/historical principles, and logical frameworks governing Literary Heritage of India.
+2. **Detailed Curriculum Scope**: Focuses strictly on the prescribed Gujarat Board GSSTB English Medium syllabus. Key topics include: Vedas, Upanishads, Epics (Ramayana, Mahabharata), Buddhist Tripitaka, Sangam literature, ancient universities (Takshashila, Nalanda, Vallabhi in Gujarat).
+3. **Practical & Exam Application**: Concepts are linked to everyday life in Gujarat, solved textbook examples, diagrams, and Board exam question formats.
 
 
 ### GSEB Board Examination Focus & High-Yield Q&A:
@@ -207,19 +202,14 @@ In Indian history and GSEB textbooks, Shah Jahan is universally celebrated as th
 - **Subject**: Social Science
 - **Core Concepts & Learning Outcomes**: Constitutional duty Article 51A(f), role of Archaeological Survey of India (ASI), UNESCO guidelines
 
-### Comprehensive Study Notes: Electricity and Circuit Laws
+### Comprehensive Study Notes: Preservation of Our Heritage
 
-#### 1. Ohm's Law:
-At constant temperature, the electric current (I) flowing through a metallic conductor is directly proportional to the potential difference (V) across its ends:
-$$V = I \cdot R$$
-where R is the resistance of the conductor in ohms (\Omega). Resistance depends on material resistivity (\rho), length (L), and cross-sectional area (A): $R = \rho \frac{L}{A}$.
+In GSEB Standard 10 Social Science, Chapter 7 investigates: **Constitutional duty Article 51A(f), role of Archaeological Survey of India (ASI), UNESCO guidelines**.
 
-#### 2. Resistors in Series and Parallel:
-- **Series Combination**: Current remains constant throughout; equivalent resistance $R_s = R_1 + R_2 + R_3$.
-- **Parallel Combination**: Potential difference remains constant; equivalent resistance $\frac{1}{R_p} = \frac{1}{R_1} + \frac{1}{R_2} + \frac{1}{R_3}$.
-
-#### 3. Joule's Law of Heating:
-Heat produced in a resistor is directly proportional to square of current, resistance, and time: $H = I^2 R t$ joules.
+#### Core Principles & Educational Foundation:
+1. **Conceptual Definition**: Students explore the foundational definitions, scientific/historical principles, and logical frameworks governing Preservation of Our Heritage.
+2. **Detailed Curriculum Scope**: Focuses strictly on the prescribed Gujarat Board GSSTB English Medium syllabus. Key topics include: Constitutional duty Article 51A(f), role of Archaeological Survey of India (ASI), UNESCO guidelines.
+3. **Practical & Exam Application**: Concepts are linked to everyday life in Gujarat, solved textbook examples, diagrams, and Board exam question formats.
 
 
 ### GSEB Board Examination Focus & High-Yield Q&A:
@@ -316,19 +306,14 @@ In GSEB Standard 10 Social Science, Chapter 10 investigates: **Types of farming 
 - **Subject**: Social Science
 - **Core Concepts & Learning Outcomes**: Multi-purpose river valley projects (Sardar Sarovar Dam on Narmada), watershed management, rainwater harvesting techniques
 
-### Comprehensive Study Notes: Electricity and Circuit Laws
+### Comprehensive Study Notes: Water Resources
 
-#### 1. Ohm's Law:
-At constant temperature, the electric current (I) flowing through a metallic conductor is directly proportional to the potential difference (V) across its ends:
-$$V = I \cdot R$$
-where R is the resistance of the conductor in ohms (\Omega). Resistance depends on material resistivity (\rho), length (L), and cross-sectional area (A): $R = \rho \frac{L}{A}$.
+In GSEB Standard 10 Social Science, Chapter 11 investigates: **Multi-purpose river valley projects (Sardar Sarovar Dam on Narmada), watershed management, rainwater harvesting techniques**.
 
-#### 2. Resistors in Series and Parallel:
-- **Series Combination**: Current remains constant throughout; equivalent resistance $R_s = R_1 + R_2 + R_3$.
-- **Parallel Combination**: Potential difference remains constant; equivalent resistance $\frac{1}{R_p} = \frac{1}{R_1} + \frac{1}{R_2} + \frac{1}{R_3}$.
-
-#### 3. Joule's Law of Heating:
-Heat produced in a resistor is directly proportional to square of current, resistance, and time: $H = I^2 R t$ joules.
+#### Core Principles & Educational Foundation:
+1. **Conceptual Definition**: Students explore the foundational definitions, scientific/historical principles, and logical frameworks governing Water Resources.
+2. **Detailed Curriculum Scope**: Focuses strictly on the prescribed Gujarat Board GSSTB English Medium syllabus. Key topics include: Multi-purpose river valley projects (Sardar Sarovar Dam on Narmada), watershed management, rainwater harvesting techniques.
+3. **Practical & Exam Application**: Concepts are linked to everyday life in Gujarat, solved textbook examples, diagrams, and Board exam question formats.
 
 
 ### GSEB Board Examination Focus & High-Yield Q&A:

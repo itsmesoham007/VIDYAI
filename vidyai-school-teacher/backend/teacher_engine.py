@@ -28,6 +28,7 @@ load_dotenv(override=True)
 from config import (
     GEMINI_API_KEY,
     GEMINI_MODEL,
+    GEMINI_FALLBACK_MODELS,
     get_grade_tier,
     TIER_PRIMARY,
     TIER_MIDDLE,
@@ -83,26 +84,41 @@ _SAFE_OPERATORS = {
 def is_math_query(query: str) -> bool:
     """
     Detects if the user prompt is a direct math expression, arithmetic calculation,
-    algebra equation, or numerical calculation requiring mathematical solving rather than textbook reading.
+    or algebra equation requiring deterministic solving rather than textbook reading.
+    Carefully excludes historical year spans (1914-1918, 1628-1658), chapter/class ranges
+    (Class 9-10, Ch 3-4, pH 0-14), and prose fractions so History/Science queries are NEVER hijacked.
     """
     if not query:
         return False
     q = query.strip()
     q_lower = q.lower()
 
-    # 1. Pure arithmetic expression (e.g. "3 - 4", "5 * 6", "12 / 4", "(2+3)*5", "10 - 15")
-    if re.search(r'^\s*[-+]?\(?\d+(\.\d+)?\)?\s*[\+\-\*\/\^\%]\s*\(?[-+]?\d+(\.\d+)?\)?', q):
+    # Reject historical date ranges or syllabus spans unless explicitly framed as arithmetic calculation
+    has_math_verb = bool(re.search(
+        r'\b(solve|calculate|evaluate|compute|simplify|find the value of|answer of|add|subtract|multiply|divide)\b',
+        q_lower
+    ))
+    if not has_math_verb:
+        # Ignore year ranges like 1914-1918 or 1628-1658 or contextual number spans
+        if re.search(r'\b(1[0-9]{3}|20[0-9]{2}|2100)\s*-\s*(1[0-9]{3}|20[0-9]{2}|2100)\b', q):
+            if not re.search(r'^\s*\d+\s*-\s*\d+\s*$', q):
+                return False
+        if re.search(r'\b(class|std|standard|grade|chapter|ch|section|sec|article|page|pg|pages|ph|marks|ages|years|from|between|war|reign|period|era)\s+\d+\s*[-/]\s*\d+\b', q_lower):
+            return False
+
+    # 1. Standalone pure arithmetic expression (e.g. "3 - 4", "5 * 6", "(2+3)*5")
+    if re.search(r'^\s*[-+]?\(?\d+(\.\d+)?\)?\s*[\+\-\*\/\^\%×÷]\s*\(?[-+]?\d+(\.\d+)?\)?[\s\?\.\!]*$', q):
         return True
 
-    # 2. Arithmetic expression with prefix like "solve 3 - 4", "calculate 5*6", "what is 12 / 4"
+    # 2. Arithmetic/algebra with explicit math verb like "solve 3 - 4", "calculate 5*6", "what is 12 / 4"
     if re.search(r'\b(solve|calculate|evaluate|compute|what is|how much is|simplify|find the value of|answer of)\b', q_lower):
-        if re.search(r'\d+\s*[\+\-\*\/\^\%]\s*\d+', q) or re.search(r'\b(plus|minus|times|multiplied by|divided by)\b', q_lower):
+        if re.search(r'\d+\s*[\+\-\*\/\^\%×÷]\s*\d+', q) or re.search(r'\b(plus|minus|times|multiplied by|divided by)\b', q_lower):
             return True
-        if re.search(r'[a-zA-Z]\s*[\+\-\*\/=]', q) or re.search(r'\d+\s*=\s*\d+', q):
+        if re.search(r'[a-zA-Z]\s*[\+\-\*\/=]', q) and re.search(r'\d', q):
             return True
 
-    # 3. Simple arithmetic anywhere with operators: e.g. "can you solve 3 - 4 please"
-    if re.search(r'\b\d+\s*[\+\-\*\/]\s*\d+\b', q):
+    # 3. Spaced or unambiguous arithmetic inside a short math prompt (avoid unspaced A-B date spans)
+    if re.search(r'\b\d+\s*[\+\*×÷\^]\s*\d+\b', q) or re.search(r'\b\d+\s+[\-\/]\s+\d+\b', q):
         return True
 
     # 4. Verbal arithmetic (e.g. "3 plus 4", "10 minus 4", "5 times 6", "20 divided by 5")
@@ -243,8 +259,11 @@ def safe_eval_math_expr(expr_str: str) -> Optional[float]:
 class TeacherEngine:
     def __init__(self):
         self.api_key = os.getenv("GEMINI_API_KEY", "") or GEMINI_API_KEY
-        self.default_model = os.getenv("GEMINI_MODEL", "") or GEMINI_MODEL or "gemini-3.8-flash"
-        self.fallback_models = [self.default_model, "gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-3-flash-preview", "gemini-flash-lite-latest"]
+        self.default_model = os.getenv("GEMINI_MODEL", "") or GEMINI_MODEL or "gemini-3.1-flash-lite"
+        self.fallback_models = []
+        for m in [self.default_model, *GEMINI_FALLBACK_MODELS]:
+            if m and m not in self.fallback_models:
+                self.fallback_models.append(m)
         self.client = None
         self._init_gemini_client()
 
@@ -350,7 +369,9 @@ class TeacherEngine:
             f"- Medium: ENGLISH MEDIUM ONLY (Standards 1 to 12).\n"
             f"- Syllabus: Strictly adhere to Gujarat State Board of School Textbooks (GSSTB) and NCERT English-medium textbooks for Standard {grade}.\n"
             f"- Active Subject: Standard {grade} {subject}.\n"
-            f"- Scope Rule: Answer the question directly according to the subject's curriculum. NEVER introduce unrelated subject concepts (e.g. NEVER mention physics formulas or Coulomb's law for history/social science, and NEVER mention history for math problems)!"
+            f"- Strict Topic & Subject Discipline: Answer the exact question asked by the student directly and accurately according to the Standard {grade} curriculum. "
+            f"NEVER introduce unrelated subject concepts or force connections to unrelated {subject} chapters (for example, NEVER bring up Water Resources or Mughal history in Science, and NEVER bring up Physics formulas in History). "
+            f"If the student's question clearly belongs to a different GSEB subject than '{subject}', briefly note which subject it belongs to at the start and still give a clear, accurate Standard {grade}-appropriate explanation."
         )
 
         socratic_instruction = ""
@@ -497,24 +518,27 @@ class TeacherEngine:
             )
 
         if is_math:
-            # BYPASS ChromaDB RAG entirely for arithmetic, equations, and calculations
-            effective_subject = "Mathematics"
+            # BYPASS ChromaDB RAG entirely for direct arithmetic & equations; keep quantitative subject if active
+            effective_subject = subject if subject and subject.lower().strip() in ("mathematics", "mathematics (standard)", "mathematics (basic)", "physics", "chemistry", "statistics", "elements of accounts", "elements of book keeping", "economics") else "Mathematics"
             rag_hits = []
             rag_context = ""
-            citations = [f"GSEB Standard {grade} Mathematics: Calculation & Problem Solving"]
+            citations = [f"GSEB Standard {grade} {effective_subject}: Calculation & Problem Solving"]
         elif is_greeting:
-            effective_subject = subject
+            effective_subject = subject or ("Mathematics" if grade <= 5 else "Science & Technology")
             rag_hits = []
             rag_context = ""
-            citations = [f"GSEB Standard {grade} {subject}: Classroom Welcome"]
+            citations = [f"GSEB Standard {grade} {effective_subject}: Classroom Welcome"]
         else:
-            detected_subject = detect_subject_from_query(last_user_query, grade, subject)
-            effective_subject = detected_subject if detected_subject else subject
+            detected_subject = detect_subject_from_query(last_user_query, grade, subject, allow_override=False)
+            effective_subject = detected_subject if detected_subject else (subject or "Science & Technology")
 
-            # 3. Query RAG Pipeline with strict Standard-first filter
+            # 3. Query RAG Pipeline strictly scoped to active Standard + Subject (returns [] when no real match)
             rag_hits = rag_pipeline.query(grade=grade, subject=effective_subject, query_text=f"{topic or ''} {last_user_query}")
             rag_context = "\n---\n".join([h["content"] for h in rag_hits])
-            citations = [f"GSEB Std {h.get('standard', grade)} {h.get('subject', effective_subject)}: {h.get('chapter', 'Curriculum')}" for h in rag_hits]
+            citations = (
+                [f"GSEB Std {h.get('standard', grade)} {h.get('subject', effective_subject)}: {h.get('chapter', 'Curriculum')}" for h in rag_hits]
+                if rag_hits else [f"GSEB Standard {grade} {effective_subject}"]
+            )
 
         # 4. Attempt Google Gemini API with resilient fast fallback chain
         models_to_try = []
@@ -758,15 +782,15 @@ class TeacherEngine:
             return
 
         if is_math:
-            effective_subject = "Mathematics"
+            effective_subject = subject if subject and subject.lower().strip() in ("mathematics", "mathematics (standard)", "mathematics (basic)", "physics", "chemistry", "statistics", "elements of accounts", "elements of book keeping", "economics") else "Mathematics"
             rag_hits = []
             rag_context = ""
         elif is_greeting:
-            effective_subject = subject
+            effective_subject = subject or ("Mathematics" if grade <= 5 else "Science & Technology")
             rag_hits = []
             rag_context = ""
         else:
-            effective_subject = detect_subject_from_query(last_user_query, grade, subject) or subject
+            effective_subject = detect_subject_from_query(last_user_query, grade, subject, allow_override=False) or subject or "Science & Technology"
             rag_hits = rag_pipeline.query(grade=grade, subject=effective_subject, query_text=f"{topic or ''} {last_user_query}")
             rag_context = "\n---\n".join([h["content"] for h in rag_hits])
 
@@ -1639,7 +1663,7 @@ class TeacherEngine:
         stage_name = stages.get(current_stage, "Socratic Guidance")
         next_available = current_stage < 3
 
-        effective_subject = detect_subject_from_query(problem_text, grade, subject) or subject
+        effective_subject = detect_subject_from_query(problem_text, grade, subject, allow_override=False) or subject
 
         if self.client:
             try:
@@ -1791,7 +1815,7 @@ class TeacherEngine:
         language: str = "en"
     ) -> QuizResponse:
         """Generates interactive 5-question multiple choice quiz grounded in GSEB English Medium."""
-        effective_subject = detect_subject_from_query(topic, grade, subject) or subject
+        effective_subject = detect_subject_from_query(topic, grade, subject, allow_override=False) or subject
 
         if self.client:
             system_prompt = (
@@ -1920,7 +1944,7 @@ class TeacherEngine:
     ) -> FlashcardsResponse:
         """Generates structured revision flashcards for GSEB English Medium."""
         target_topic = topic or f"{subject} High-Yield Concepts"
-        effective_subject = detect_subject_from_query(target_topic, grade, subject) or subject
+        effective_subject = detect_subject_from_query(target_topic, grade, subject, allow_override=False) or subject
 
         if self.client:
             try:
@@ -2036,7 +2060,7 @@ class TeacherEngine:
         - Bilingual Support (English + Gujarati terminology)
         - Practice Twin Question (Parallel question to verify comprehension)
         """
-        effective_subject = detect_subject_from_query(question, grade, subject) or subject
+        effective_subject = detect_subject_from_query(question, grade, subject, allow_override=False) or subject
         clean_q = question.strip()
 
         # Try Gemini API if client available

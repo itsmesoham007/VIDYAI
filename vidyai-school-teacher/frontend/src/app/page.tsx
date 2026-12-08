@@ -36,6 +36,7 @@ import { StudyNotebook } from '@/components/StudyNotebook';
 import { GsebPapersHub } from '@/components/GsebPapersHub';
 import { TestCenter } from '@/components/TestCenter';
 import { api } from '@/lib/api';
+import { getCanonicalSubjectsForGrade, resolveCanonicalSubject } from '@/lib/subjects';
 import {
   auth,
   isFirebaseConfigured,
@@ -48,15 +49,6 @@ import {
   VidyaUserProfile
 } from '@/lib/firebase';
 
-// Core GSEB English Medium Subject Mapping per Standard
-function getGsebSubjects(g: number): string[] {
-  if (g <= 2) return ['English (First Language)', 'Mathematics'];
-  if (g <= 5) return ['English (First Language)', 'Mathematics', 'Environmental Studies (EVS)'];
-  if (g <= 8) return ['English', 'Mathematics', 'Science', 'Social Science'];
-  if (g <= 10) return ['English', 'Mathematics', 'Science', 'Social Science', 'Computer Studies'];
-  return ['Physics', 'Chemistry', 'Biology', 'Mathematics', 'English', 'Computer Studies'];
-}
-
 export type PortalViewMode = 'chat' | 'books' | 'dashboard' | 'notebook' | 'papers' | 'test_center';
 
 export default function Home() {
@@ -65,7 +57,7 @@ export default function Home() {
   const [subject, setSubject] = useState<string>('Social Science');
   const [language, setLanguage] = useState<string>('en');
   const [socraticMode, setSocraticMode] = useState<boolean>(true);
-  const [availableSubjects, setAvailableSubjects] = useState<string[]>(getGsebSubjects(10));
+  const [availableSubjects, setAvailableSubjects] = useState<string[]>(getCanonicalSubjectsForGrade(10));
   const [curriculumTopics, setCurriculumTopics] = useState<string[]>([]);
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
 
@@ -134,9 +126,11 @@ export default function Home() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [chatHistoryEngine, grade, subject]);
 
-  const handleStartNewConversation = () => {
+  const handleStartNewConversation = (overrideSubject?: string, overrideGrade?: number) => {
+    const targetGrade = overrideGrade ?? grade;
+    const targetSubject = resolveCanonicalSubject(targetGrade, overrideSubject ?? subject);
     if (chatHistoryEngine) {
-      const newSession = chatHistoryEngine.startNewConversation(`Standard ${grade}`, subject);
+      const newSession = chatHistoryEngine.startNewConversation(`Standard ${targetGrade}`, targetSubject);
       setChatSessions([...chatHistoryEngine.sessions]);
       setActiveSessionId(newSession.id);
       setActiveSession(newSession);
@@ -144,6 +138,25 @@ export default function Home() {
     setChatInitialPrompt('');
     setViewMode('chat');
     closeMobileSidebar();
+  };
+
+  const navigateToChatScoped = (prompt?: string, targetSub?: string, targetGrade?: number) => {
+    const nextGrade = targetGrade ?? grade;
+    if (targetGrade) handleSelectGrade(targetGrade);
+    const nextSubject = targetSub ? resolveCanonicalSubject(nextGrade, targetSub) : resolveCanonicalSubject(nextGrade, subject);
+    if (targetSub) setSubject(nextSubject);
+
+    // If navigating from another hub into a different subject while current chat has messages, start fresh thread
+    if (
+      activeSession &&
+      activeSession.messages &&
+      activeSession.messages.length > 0 &&
+      resolveCanonicalSubject(nextGrade, activeSession.subject) !== nextSubject
+    ) {
+      handleStartNewConversation(nextSubject, nextGrade);
+    }
+    if (prompt) setChatInitialPrompt(prompt);
+    setViewMode('chat');
   };
 
   const handleSelectSession = (sessionId: string) => {
@@ -181,7 +194,8 @@ export default function Home() {
 
   const handleSaveChatMessage = (role: 'user' | 'assistant', content: string, extra?: Partial<any>) => {
     if (chatHistoryEngine) {
-      const updatedSession = chatHistoryEngine.addMessage(role, content, `Standard ${grade}`, subject, extra);
+      const activeSubj = (extra && typeof extra.subject === 'string' && extra.subject) ? extra.subject : subject;
+      const updatedSession = chatHistoryEngine.addMessage(role, content, `Standard ${grade}`, activeSubj, extra);
       setChatSessions([...chatHistoryEngine.sessions]);
       setActiveSessionId(updatedSession.id);
       setActiveSession({ ...updatedSession });
@@ -204,7 +218,7 @@ export default function Home() {
       setStudentName(displayName);
       if (profile.selectedStandard && profile.selectedStandard >= 1 && profile.selectedStandard <= 12) {
         setGrade(profile.selectedStandard);
-        const subs = getGsebSubjects(profile.selectedStandard);
+        const subs = getCanonicalSubjectsForGrade(profile.selectedStandard);
         setAvailableSubjects(subs);
         setSubject(subs.includes('Social Science') ? 'Social Science' : subs[0]);
         if (!explicitAuthRef.current) {
@@ -268,9 +282,10 @@ export default function Home() {
     const cleanName = displayName && displayName !== 'Guest Student' ? displayName.trim() : '';
     setStudentName(cleanName);
 
-    const validSubjs = getGsebSubjects(selectedStd);
-    if (!validSubjs.includes(subject)) {
-      setSubject(validSubjs[0]);
+    const validSubjs = getCanonicalSubjectsForGrade(selectedStd);
+    const nextSubject = validSubjs.includes(subject) ? subject : resolveCanonicalSubject(selectedStd, subject);
+    if (nextSubject !== subject) {
+      setSubject(nextSubject);
     }
 
     if (authUser) {
@@ -281,6 +296,13 @@ export default function Home() {
       };
       saveUserProfile(updatedProfile);
       setAuthUser(updatedProfile);
+    }
+
+    // If an active chat belongs to a different Standard, start a fresh session for the new Standard
+    const activeStdMatch = activeSession?.standard?.match(/\d+/);
+    const activeStd = activeStdMatch ? parseInt(activeStdMatch[0], 10) : null;
+    if (activeSession && activeStd !== selectedStd) {
+      handleStartNewConversation(nextSubject, selectedStd);
     }
 
     setNeedsStandardSelection(false);
@@ -323,14 +345,15 @@ export default function Home() {
 
   // Synchronize subjects when standard changes
   useEffect(() => {
-    const subjects = getGsebSubjects(grade);
+    const subjects = getCanonicalSubjectsForGrade(grade);
     setAvailableSubjects(subjects);
-    if (!subjects.includes(subject)) {
-      setSubject(subjects[0]);
+    const syncedSubject = subjects.includes(subject) ? subject : resolveCanonicalSubject(grade, subject);
+    if (syncedSubject !== subject) {
+      setSubject(syncedSubject);
     }
 
     // Fetch curriculum topics for active standard and subject
-    api.getCurriculumTopics(grade, subject).then(res => {
+    api.getCurriculumTopics(grade, syncedSubject).then(res => {
       if (res && res.topics) {
         setCurriculumTopics(res.topics);
       }
@@ -360,20 +383,21 @@ export default function Home() {
       saveUserProfile(updatedProfile);
       setAuthUser(updatedProfile);
     }
-    const validSubjs = getGsebSubjects(newGrade);
-    if (!validSubjs.includes(subject)) {
-      setSubject(validSubjs[0]);
+    const validSubjs = getCanonicalSubjectsForGrade(newGrade);
+    const nextSubject = validSubjs.includes(subject) ? subject : resolveCanonicalSubject(newGrade, subject);
+    if (nextSubject !== subject) {
+      setSubject(nextSubject);
+    }
+    const activeStdMatch = activeSession?.standard?.match(/\d+/);
+    const activeStd = activeStdMatch ? parseInt(activeStdMatch[0], 10) : null;
+    if (activeSession && activeStd !== newGrade && activeSession.messages?.length > 0) {
+      handleStartNewConversation(nextSubject, newGrade);
     }
   };
 
   const handleSelectBook = (selectedGrade: number, selectedSubject: string) => {
     setGrade(selectedGrade);
-    const validSubjs = getGsebSubjects(selectedGrade);
-    if (validSubjs.includes(selectedSubject)) {
-      setSubject(selectedSubject);
-    } else {
-      setSubject(validSubjs[0]);
-    }
+    setSubject(resolveCanonicalSubject(selectedGrade, selectedSubject));
   };
 
   // High-yield topic shortcuts per grade tier
@@ -533,7 +557,7 @@ export default function Home() {
           {/* Start New Conversation Button */}
           <div className="px-3 pt-2.5 pb-2">
             <button
-              onClick={handleStartNewConversation}
+              onClick={() => handleStartNewConversation()}
               className="w-full py-2 px-3 rounded-xl bg-white hover:bg-[#FAF9F5] text-[#1F1E1D] border border-[#E5E3DC] hover:border-[#C96442]/40 text-xs font-semibold flex items-center justify-between shadow-2xs transition-all group"
             >
               <span className="flex items-center gap-2">
@@ -815,12 +839,7 @@ export default function Home() {
             subject={subject}
             studentName={studentName}
             onSelectBook={handleSelectBook}
-            onNavigateToChat={(prompt, targetSub, targetGrade) => {
-              if (targetGrade) handleSelectGrade(targetGrade);
-              if (targetSub) setSubject(targetSub);
-              if (prompt) setChatInitialPrompt(prompt);
-              setViewMode('chat');
-            }}
+            onNavigateToChat={navigateToChatScoped}
             onSaveToNotebook={handleSaveToNotebook}
             onOpenGradeModal={() => setNeedsStandardSelection(true)}
           />
@@ -830,15 +849,10 @@ export default function Home() {
           <StudentDashboard
             grade={grade}
             studentName={studentName}
-            onNavigateToChat={(prompt, targetSub, targetGrade) => {
-              if (targetGrade) handleSelectGrade(targetGrade);
-              if (targetSub) setSubject(targetSub);
-              if (prompt) setChatInitialPrompt(prompt);
-              setViewMode('chat');
-            }}
+            onNavigateToChat={navigateToChatScoped}
             onOpenNotebook={() => setViewMode('notebook')}
             onOpenQuiz={(_topic, sub) => {
-              if (sub) setSubject(sub);
+              if (sub) setSubject(resolveCanonicalSubject(grade, sub));
               setViewMode('test_center');
             }}
             onOpenPapers={() => setViewMode('papers')}
@@ -850,22 +864,14 @@ export default function Home() {
           <StudyNotebook
             grade={grade}
             studentName={studentName}
-            onNavigateToChat={(prompt, targetSub) => {
-              if (targetSub) setSubject(targetSub);
-              if (prompt) setChatInitialPrompt(prompt);
-              setViewMode('chat');
-            }}
+            onNavigateToChat={navigateToChatScoped}
           />
         )}
 
         {viewMode === 'papers' && (
           <GsebPapersHub
             grade={grade}
-            onNavigateToChat={(prompt, targetSub) => {
-              if (targetSub) setSubject(targetSub);
-              if (prompt) setChatInitialPrompt(prompt);
-              setViewMode('chat');
-            }}
+            onNavigateToChat={navigateToChatScoped}
           />
         )}
 
@@ -874,11 +880,7 @@ export default function Home() {
             grade={grade}
             subject={subject}
             studentName={studentName}
-            onNavigateToChat={(prompt, targetSub) => {
-              if (targetSub) setSubject(targetSub);
-              if (prompt) setChatInitialPrompt(prompt);
-              setViewMode('chat');
-            }}
+            onNavigateToChat={navigateToChatScoped}
             onOpenNotebook={() => setViewMode('notebook')}
             onOpenFlashcards={() => setIsFlashcardsOpen(true)}
           />

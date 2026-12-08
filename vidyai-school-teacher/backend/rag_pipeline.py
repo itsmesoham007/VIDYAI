@@ -20,29 +20,65 @@ try:
 except Exception:
     pass
 
-def detect_subject_from_query(query: str, grade: int, current_subject: Optional[str] = None) -> str:
+_STOPWORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "by", "can", "chapter", "class",
+    "define", "describe", "did", "do", "does", "explain", "for", "from", "give",
+    "gseb", "how", "i", "in", "into", "is", "it", "its", "me", "my", "of", "on",
+    "or", "please", "short", "solve", "standard", "std", "tell", "that", "the",
+    "their", "there", "these", "this", "to", "topic", "us", "was", "we", "were",
+    "what", "when", "where", "which", "who", "whom", "whose", "why", "will", "with",
+    "write", "you", "your"
+}
+
+def _has_keyword(text_lower: str, keyword: str) -> bool:
+    """Whole-word/phrase boundary match so 'wto' never matches 'Newton' or 'king' never matches 'working'."""
+    pattern = r'(?<![a-z0-9])' + re.escape(keyword.lower()) + r'(?![a-z0-9])'
+    return bool(re.search(pattern, text_lower))
+
+def detect_subject_from_query(
+    query: str,
+    grade: int,
+    current_subject: Optional[str] = None,
+    allow_override: bool = False
+) -> str:
     """
-    Intelligently determines the best GSEB subject for the student's question.
-    Prevents a History question ('who was shah jahan') or Math problem ('solve 3 - 4')
-    from being misrouted to English or Physics just because the UI dropdown was left on that subject.
+    Determines the GSEB subject for a query.
+    STRICT ISOLATION RULE:
+    - If `current_subject` is explicitly set (and not 'General') and `allow_override` is False,
+      it strictly preserves `current_subject` unless the user explicitly commands a switch
+      (e.g. 'switch to Mathematics' / 'change subject to Social Science').
+    - Whole-word boundary matching is always enforced so substrings like 'wto' in 'Newton'
+      or 'king' in 'working' NEVER cause cross-subject hijacking.
     """
-    q = query.lower()
-    q_strip = query.strip()
+    q = (query or "").lower()
+    q_strip = (query or "").strip()
+
+    clean_current = (current_subject or "").strip()
+    has_explicit_subject = bool(clean_current and clean_current.lower() != "general")
+
+    # Explicit user switch command check (e.g. "switch subject to physics", "change to mathematics")
+    explicit_switch_m = re.search(
+        r'\b(?:switch|change)(?:\s+(?:the\s+)?subject)?\s+to\s+([a-z\s&]+)',
+        q
+    )
+    if explicit_switch_m or not has_explicit_subject or allow_override:
+        search_target = explicit_switch_m.group(1) if explicit_switch_m else q
+    else:
+        return clean_current
 
     # 0. Direct Mathematics / Arithmetic query check
     if (
         re.search(r'^\s*[-+]?\(?\d+(\.\d+)?\)?\s*[\+\-\*\/\^\%]\s*\(?[-+]?\d+(\.\d+)?\)?', q_strip) or
-        re.search(r'\b(solve|calculate|evaluate|compute|what is|how much is|simplify)\b.*(\d+\s*[\+\-\*\/\^\%]\s*\d+|[a-zA-Z]\s*[\+\-\*\/=])', q) or
-        re.search(r'\b\d+\s*[\+\-\*\/]\s*\d+\b', q) or
-        re.search(r'\b\d+\s*(plus|minus|times|multiplied by|divided by)\s*\d+\b', q) or
-        re.search(r'\b\d*[a-zA-Z]\s*[\+\-\*\/]\s*\d+\s*=\s*[-+]?\d+\b', q) or
-        re.search(r'\b\d+[a-zA-Z]\s*=\s*[-+]?\d+\b', q)
+        re.search(r'\b(solve|calculate|evaluate|compute|simplify)\b.*(\d+\s*[\+\-\*\/\^\%]\s*\d+|[a-zA-Z]\s*[\+\-\*\/=])', search_target) or
+        re.search(r'\b\d+\s*(plus|minus|times|multiplied by|divided by)\s*\d+\b', search_target) or
+        re.search(r'\b\d*[a-zA-Z]\s*[\+\-\*\/]\s*\d+\s*=\s*[-+]?\d+\b', q_strip) or
+        re.search(r'\b\d+[a-zA-Z]\s*=\s*[-+]?\d+\b', q_strip)
     ):
         return "Mathematics"
 
-    # 1. Social Science / History / Geography / Civics keywords
+    # 1. Social Science / History / Geography / Civics keywords (whole-word matched)
     social_keywords = [
-        "shah jahan", "shahjahan", "mughal", "taj mahal", "red fort", "lal qila", "jama masjid",
+        "social science", "shah jahan", "shahjahan", "mughal", "taj mahal", "red fort", "lal qila", "jama masjid",
         "peacock throne", "takht-i-taus", "babur", "humayun", "akbar", "jahangir", "aurangzeb",
         "sultan", "sultanate", "lodi", "khilji", "tughlaq", "slave dynasty", "qutb", "rajput",
         "chauhan", "prithviraj", "solanki", "siddharaj", "rani ki vav", "patan", "modhera",
@@ -50,40 +86,42 @@ def detect_subject_from_query(query: str, grade: int, current_subject: Optional[
         "sculpture", "temple", "stupa", "sanchi", "ajanta", "ellora", "konark", "chola",
         "brihadeshwara", "british rule", "east india company", "1857", "freedom struggle",
         "gandhi", "satyagraha", "dandi", "constitution", "ambedkar", "parliament", "lok sabha",
-        "rajya sabha", "democracy", "judiciary", "fundamental rights", "soil", "alluvial",
-        "monsoon", "agriculture", "minerals", "industries", "economic liberalization", "lpg 1991",
+        "rajya sabha", "democracy", "judiciary", "fundamental rights", "alluvial soil",
+        "monsoon", "agriculture", "minerals", "economic liberalization", "lpg 1991",
         "wto", "primary sector", "secondary sector", "tertiary sector", "dynasty", "emperor",
-        "king", "battle of", "reign", "archaeological", "ancient india", "medieval india", "ashoka"
+        "reign", "archaeological", "ancient india", "medieval india", "ashoka", "world war"
     ]
     for kw in social_keywords:
-        if kw in q:
+        if _has_keyword(search_target, kw):
             if grade in [6, 7, 8, 9, 10]:
                 return "Social Science"
             elif 3 <= grade <= 5:
                 return "Environmental Studies (EVS)"
+            elif grade in [11, 12]:
+                return "History"
 
-    # 2. Physics keywords
+    # 2. Physics keywords (whole-word matched)
     physics_keywords = [
-        "coulomb", "electrostatic", "electric field", "electric flux", "gauss's law", "gauss law",
+        "physics", "coulomb", "electrostatic", "electric field", "electric flux", "gauss's law", "gauss law",
         "potential difference", "voltage", "capacitance", "capacitor", "dielectric", "drift velocity",
-        "ohm's law", "ohms law", "kirchhoff", "wheatstone", "resistor", "series", "parallel",
+        "ohm's law", "ohms law", "ohm law", "kirchhoff", "wheatstone", "resistor", "circuit",
         "magnetic field", "lorentz", "biot savart", "ampere's law", "solenoid", "faraday",
         "lenz", "electromagnetic induction", "alternating current", "transformer", "reflection",
         "refraction", "snell", "focal length", "lens", "mirror", "prism", "dispersion",
         "interference", "diffraction", "photoelectric", "de broglie", "radioactivity", "half life",
-        "newton's law", "laws of motion", "friction", "projectile", "gravitation", "kepler",
+        "newton", "laws of motion", "friction", "projectile", "gravitation", "kepler",
         "thermodynamics", "isothermal", "adiabatic", "carnot", "torque", "angular momentum"
     ]
     for kw in physics_keywords:
-        if kw in q:
+        if _has_keyword(search_target, kw):
             if grade in [11, 12]:
                 return "Physics"
             elif grade in [6, 7, 8, 9, 10]:
-                return "Science"
+                return "Science & Technology"
 
-    # 3. Chemistry keywords
+    # 3. Chemistry keywords (whole-word matched)
     chemistry_keywords = [
-        "mole concept", "avogadro", "molarity", "molality", "stoichiometry", "bohr",
+        "chemistry", "mole concept", "avogadro", "molarity", "molality", "stoichiometry", "bohr",
         "quantum number", "aufbau", "hund", "periodic table", "ionization enthalpy", "electronegativity",
         "vsepr", "hybridization", "chemical bonding", "enthalpy", "entropy",
         "equilibrium", "le chatelier", "redox", "oxidation", "reduction", "acid", "base", "salt",
@@ -91,125 +129,177 @@ def detect_subject_from_query(query: str, grade: int, current_subject: Optional[
         "covalent", "catenation", "homologous", "hydrocarbon", "alkane", "alkene", "alkyne",
         "alcohol", "aldehyde", "ketone", "carboxylic", "saponification", "ester", "raoult",
         "colligative", "nernst", "electrochemistry", "galvanic", "chemical kinetics", "arrhenius",
-        "rate of reaction", "d block", "f block", "coordination compound", "ligand", "haloalkane"
+        "rate of reaction", "d block", "f block", "coordination compound", "ligand", "haloalkane", "benzene"
     ]
     for kw in chemistry_keywords:
-        if kw in q:
+        if _has_keyword(search_target, kw):
             if grade in [11, 12]:
                 return "Chemistry"
             elif grade in [6, 7, 8, 9, 10]:
-                return "Science"
+                return "Science & Technology"
 
-    # 4. Biology keywords
+    # 4. Biology keywords (whole-word matched)
     biology_keywords = [
-        "cell", "mitochondria", "chloroplast", "tissue", "photosynthesis", "stomata", "chlorophyll",
+        "biology", "cell", "mitochondria", "chloroplast", "tissue", "photosynthesis", "stomata", "chlorophyll",
         "nutrition", "autotrophic", "heterotrophic", "digestion", "respiration", "aerobic",
         "anaerobic", "circulation", "heart", "artery", "vein", "excretion", "kidney", "nephron",
         "neuron", "nervous system", "hormone", "reproduction", "gamete", "fertilization",
         "menstrual", "embryo", "genetics", "mendel", "monohybrid", "dihybrid", "dna", "rna",
         "replication", "transcription", "translation", "mutation", "evolution", "natural selection",
-        "ecosystem", "food chain", "biodiversity", "species", "biotechnology", "plasmid", "pcr"
+        "ecosystem", "food chain", "biodiversity", "species", "biotechnology", "plasmid", "pcr", "mitosis", "meiosis"
     ]
     for kw in biology_keywords:
-        if kw in q:
+        if _has_keyword(search_target, kw):
             if grade in [11, 12]:
                 return "Biology"
             elif grade in [6, 7, 8, 9, 10]:
-                return "Science"
-            elif 3 <= grade <= 5:
+                return "Science & Technology"
+            elif 1 <= grade <= 5:
                 return "Environmental Studies (EVS)"
 
-    # 5. Mathematics keywords
+    # 5. Mathematics keywords (whole-word matched)
     math_keywords = [
-        "solve for x", "find x", "quadratic equation", "polynomial", "bpt", "thales",
+        "mathematics", "maths", "solve for x", "find x", "quadratic equation", "polynomial", "bpt", "thales",
         "pythagoras", "similar triangle", "tangent to circle", "trigonometry",
         "sin theta", "cos theta", "tan theta", "arithmetic progression",
-        "coordinate geometry", "probability", "statistics", "mean median mode", "matrix multiplication",
+        "coordinate geometry", "probability", "mean median mode", "matrix multiplication",
         "inverse of matrix", "derivative", "differentiation", "integral", "integration",
         "differential equation", "limits", "continuity", "dot product", "cross product"
     ]
     for kw in math_keywords:
-        if kw in q:
+        if _has_keyword(search_target, kw):
             return "Mathematics"
 
     # 6. Computer Studies keywords
     computer_keywords = [
-        "html", "css", "java oop", "python programming", "heading tag", "table tag",
-        "ordered list", "unordered list", "firewall", "it act 2000", "sql query",
-        "primary key", "binary numeral"
+        "computer", "html", "css", "java oop", "python", "heading tag", "table tag",
+        "ordered list", "unordered list", "firewall", "it act 2000", "sql",
+        "primary key", "binary numeral", "recursion"
     ]
     for kw in computer_keywords:
-        if kw in q:
+        if _has_keyword(search_target, kw):
             return "Computer Studies"
 
-    # 7. Commerce Stream keywords (Accounts, Statistics, OCM, CC&SP, Economics)
+    # 7. Commerce Stream keywords
     commerce_keywords = [
-        "journal entry", "trial balance", "balance sheet", "p&l", "profit and loss",
+        "accounts", "journal entry", "trial balance", "balance sheet", "profit and loss",
         "partnership deed", "goodwill", "revaluation account", "realization account",
         "share capital", "debenture", "cash flow statement", "depreciation", "slm", "wdv",
         "subsidiary books", "petty cash", "bank reconciliation", "gst", "cgst", "sgst", "igst"
     ]
     for kw in commerce_keywords:
-        if kw in q:
+        if _has_keyword(search_target, kw):
             if grade in [11, 12]:
-                return "Elements of Accounts Part 1"
+                return "Elements of Accounts"
             elif grade in [9, 10]:
                 return "Elements of Book Keeping"
 
     stats_keywords = [
-        "index number", "laspeyres", "paasche", "fisher ideal", "linear correlation",
+        "statistics", "index number", "laspeyres", "paasche", "fisher ideal", "linear correlation",
         "karl pearson", "spearman rank", "linear regression", "time series", "normal distribution",
         "binomial distribution", "standard deviation", "coefficient of variation"
     ]
     for kw in stats_keywords:
-        if kw in q:
+        if _has_keyword(search_target, kw):
             if grade in [11, 12]:
-                return "Statistics" if grade == 11 else "Statistics Part 1"
+                return "Statistics"
 
     ocm_keywords = [
-        "principles of management", "henri fayol", "fw taylor", "scientific management",
+        "ocm", "principles of management", "henri fayol", "fw taylor", "scientific management",
         "planning process", "organizational structure", "staffing", "directing", "controlling",
-        "capital structure", "marketing mix 4ps"
+        "capital structure", "marketing mix"
     ]
     for kw in ocm_keywords:
-        if kw in q:
+        if _has_keyword(search_target, kw):
             if grade in [11, 12]:
                 return "Organization of Commerce & Management (OCM)"
 
-    # 8. Arts Stream keywords (Psychology, Sociology, Geography, Political Science, Philosophy)
+    # 8. Arts & Humanities Stream keywords
     arts_keywords = [
         "psychology", "classical conditioning", "pavlov", "operant conditioning", "skinner",
         "gestalt", "gardner multiple intelligences", "freud", "id ego superego", "sociology",
-        "social stratification", "sanskritization", "human geography", "political theory",
-        "rawls", "berlin liberty", "epistemology", "pramana", "darshanas", "revolt of 1857"
+        "social stratification", "sanskritization", "human geography", "political science",
+        "political theory", "rawls", "berlin liberty", "philosophy", "epistemology", "pramana", "darshanas"
     ]
     for kw in arts_keywords:
-        if kw in q:
-            if "psycholog" in q:
+        if _has_keyword(search_target, kw):
+            if "psycholog" in search_target:
                 return "Psychology"
-            elif "sociolog" in q or "sanskritization" in q:
+            elif "sociolog" in search_target or "sanskritization" in search_target:
                 return "Sociology"
-            elif "darshana" in q or "pramana" in q or "epistemology" in q:
+            elif "darshana" in search_target or "pramana" in search_target or "epistemology" in search_target or "philosophy" in search_target:
                 return "Philosophy"
-            elif "political" in q or "liberty" in q:
+            elif "political" in search_target or "liberty" in search_target:
                 return "Political Science"
-            elif "geograph" in q:
+            elif "geograph" in search_target:
                 return "Geography"
 
-    return current_subject or ("Science" if grade >= 6 else "Mathematics")
+    return clean_current or ("Science & Technology" if 6 <= grade <= 10 else ("Physics" if grade >= 11 else "Mathematics"))
+
+def _canonical_subject_group(subj: str) -> str:
+    """Maps subject names and textbook subtitles to a collision-free canonical key."""
+    s = (subj or "").lower().strip()
+    if not s:
+        return ""
+    if "social" in s:
+        return "social_science"
+    if "political" in s:
+        return "political_science"
+    if "computer" in s:
+        return "computer_studies"
+    if "environmental" in s or re.search(r'\bevs\b', s):
+        return "evs"
+    if "science" in s:
+        return "science"
+    if "math" in s:
+        return "mathematics"
+    if "phys" in s:
+        return "physics"
+    if "chem" in s:
+        return "chemistry"
+    if "bio" in s:
+        return "biology"
+    if "english" in s:
+        return "english"
+    if "hindi" in s:
+        return "hindi"
+    if "gujarati" in s:
+        return "gujarati"
+    if "sanskrit" in s:
+        return "sanskrit"
+    if "account" in s or "book keeping" in s:
+        return "accounts"
+    if "stat" in s:
+        return "statistics"
+    if "econom" in s:
+        return "economics"
+    if "commerce" in s or "ocm" in s:
+        return "ocm"
+    if "secretarial" in s or "cc & sp" in s or "cc&sp" in s:
+        return "ccsp"
+    if "history" in s:
+        return "history"
+    if "geograph" in s:
+        return "geography"
+    if "psycholog" in s:
+        return "psychology"
+    if "sociolog" in s:
+        return "sociology"
+    if "philosoph" in s:
+        return "philosophy"
+    if "art & value" in s:
+        return "art_value"
+    if "health" in s:
+        return "health_pe"
+    if "general knowledge" in s:
+        return "gk"
+    return re.sub(r'\(.*?\)', '', s).strip()
 
 def is_matching_subject(req_subj: str, meta_subj: str) -> bool:
-    r = req_subj.lower().strip()
-    m = meta_subj.lower().strip()
-    if r == m:
-        return True
-    if "social" in r and "social" in m:
-        return True
-    if "social" not in r and "social" in m:
-        return False
-    if "social" in r and "social" not in m:
-        return False
-    return r in m or m in r
+    """Strict canonical subject comparison — prevents 'Art' matching 'Part 1' or 'Science' matching 'Political Science'."""
+    g1 = _canonical_subject_group(req_subj)
+    g2 = _canonical_subject_group(meta_subj)
+    return bool(g1 and g2 and g1 == g2)
 
 class GSEBDocumentChunk:
     def __init__(self, doc_id: str, content: str, standard: int, subject: str, chapter: str, stream: str = "General"):
@@ -419,17 +509,24 @@ class RAGPipeline:
 
     def query(self, grade: int, subject: str, query_text: str, top_k: int = 3) -> List[Dict[str, Any]]:
         """
-        Retrieves relevant GSEB English Medium curriculum chunks.
-        Strictly filters ChromaDB by Standard == grade first.
-        Automatically adapts to detected subject if query clearly belongs to a different subject.
+        Retrieves relevant GSEB English Medium curriculum chunks strictly scoped to
+        the requested Standard (`grade`) and canonical Subject (`subject`).
+        If zero matching chunks exist with meaningful non-stopword overlap, returns []
+        rather than polluting the prompt with chunks from unrelated subjects or chapters.
         """
         standard = int(grade)
-        clean_subj = subject.strip()
-        detected_subj = detect_subject_from_query(query_text, grade, clean_subj)
-        effective_subj = detected_subj if detected_subj else clean_subj
-        norm_subj = effective_subj.lower()
+        clean_subj = (subject or "").strip()
+        if not clean_subj or clean_subj.lower() == "general":
+            effective_subj = detect_subject_from_query(query_text, standard, None, allow_override=True)
+        else:
+            effective_subj = detect_subject_from_query(query_text, standard, clean_subj, allow_override=False)
 
-        # 1. Query ChromaDB with strict Standard filter
+        raw_tokens = set(re.findall(r'[a-z0-9]+', (query_text or "").lower()))
+        query_tokens = {t for t in raw_tokens if t not in _STOPWORDS and len(t) > 1}
+        if not query_tokens:
+            query_tokens = raw_tokens
+
+        # 1. Query ChromaDB with strict Standard AND strict canonical Subject filter
         if self.collection:
             try:
                 where_filter = {
@@ -442,20 +539,33 @@ class RAGPipeline:
 
                 results = self.collection.query(
                     query_texts=[query_text],
-                    n_results=top_k * 3,
+                    n_results=max(top_k * 5, 15),
                     where=where_filter
                 )
 
                 if results and results.get("documents") and len(results["documents"][0]) > 0:
-                    retrieved = []
                     docs = results["documents"][0]
                     metas = results["metadatas"][0]
                     ids = results["ids"][0]
+                    dists = results.get("distances", [[]])[0] if results.get("distances") else []
 
                     subj_matches = []
-                    other_matches = []
-                    query_tokens = set(re.findall(r'\w+', query_text.lower()))
-                    for doc, meta, doc_id in zip(docs, metas, ids):
+                    for idx_i, (doc, meta, doc_id) in enumerate(zip(docs, metas, ids)):
+                        meta_subj = str(meta.get("subject", ""))
+                        if not is_matching_subject(effective_subj, meta_subj):
+                            continue
+
+                        doc_tokens = set(re.findall(r'[a-z0-9]+', doc.lower()))
+                        chapter_tokens = set(re.findall(r'[a-z0-9]+', str(meta.get("chapter", "")).lower()))
+                        token_overlap = len(query_tokens.intersection(doc_tokens | chapter_tokens))
+                        title_overlap = len(query_tokens.intersection(chapter_tokens))
+                        dist = dists[idx_i] if idx_i < len(dists) and dists[idx_i] is not None else 1.0
+
+                        # Require real relevance (avoid 1-word generic coincidence like 'law' or 'example')
+                        min_needed = 2 if len(query_tokens) >= 3 else 1
+                        if token_overlap < min_needed and dist > 0.38:
+                            continue
+
                         item = {
                             "id": doc_id,
                             "content": doc,
@@ -465,60 +575,50 @@ class RAGPipeline:
                             "subject": meta.get("subject", effective_subj),
                             "chapter": meta.get("chapter", "Curriculum"),
                             "board": meta.get("board", "GSEB"),
-                            "medium": meta.get("medium", "English")
+                            "medium": meta.get("medium", "English"),
+                            "_score": token_overlap + (1.0 - min(dist, 1.0)),
                         }
-                        doc_tokens = set(re.findall(r'\w+', doc.lower()))
-                        item["_score"] = len(query_tokens.intersection(doc_tokens))
-                        meta_subj = str(meta.get("subject", ""))
-                        if is_matching_subject(effective_subj, meta_subj):
-                            subj_matches.append(item)
-                        else:
-                            other_matches.append(item)
+                        subj_matches.append(item)
 
-                    subj_matches.sort(key=lambda x: x["_score"], reverse=True)
-                    other_matches.sort(key=lambda x: x["_score"], reverse=True)
-                    combined = (subj_matches + other_matches)[:top_k]
-                    if combined:
-                        for c in combined:
+                    if subj_matches:
+                        subj_matches.sort(key=lambda x: x["_score"], reverse=True)
+                        top = subj_matches[:top_k]
+                        for c in top:
                             c.pop("_score", None)
-                        return combined
+                        return top
             except Exception as e:
                 print(f"[RAG] ChromaDB strict standard query notice: {e}")
 
-        # 2. Resilient In-Memory Search strictly filtered by standard == grade first
-        exact_standard_docs = [
+        # 2. Resilient In-Memory Search strictly filtered by standard == grade AND matching subject ONLY
+        candidates = [
             doc for doc in self.in_memory_docs
-            if doc.standard == standard
+            if doc.standard == standard and is_matching_subject(effective_subj, doc.subject)
         ]
 
-        subj_candidates = [
-            doc for doc in exact_standard_docs
-            if is_matching_subject(effective_subj, doc.subject)
-        ]
-        candidates = subj_candidates if subj_candidates else exact_standard_docs
+        if not candidates or not query_tokens:
+            return []
 
-        if not candidates:
-            candidates = [doc for doc in self.in_memory_docs if abs(doc.standard - standard) <= 1]
-        if not candidates:
-            candidates = self.in_memory_docs
-
-        query_tokens = set(re.findall(r'\w+', query_text.lower()))
         scored = []
+        min_distinct = 2 if len(query_tokens) >= 3 else 1
         for doc in candidates:
-            doc_tokens = re.findall(r'\w+', doc.content.lower())
+            doc_tokens = re.findall(r'[a-z0-9]+', doc.content.lower())
+            chapter_tokens = set(re.findall(r'[a-z0-9]+', doc.chapter.lower()))
             if not doc_tokens:
                 continue
-            matches = sum(1 for t in query_tokens if t in doc_tokens)
-            score = matches / (len(doc_tokens) ** 0.5)
+            doc_token_set = set(doc_tokens)
+            distinct_matches = len(query_tokens.intersection(doc_token_set | chapter_tokens))
+            title_matches = sum(2 for t in query_tokens if t in chapter_tokens)
+            if distinct_matches < min_distinct:
+                continue
+            body_matches = sum(1 for t in query_tokens if t in doc_token_set)
+            total_matches = body_matches + title_matches
+            if total_matches <= 0:
+                continue
+            score = total_matches / (len(doc_tokens) ** 0.5)
             scored.append((score, doc))
 
         scored.sort(key=lambda x: x[0], reverse=True)
-        top_matches = [d.to_dict() for s, d in scored[:top_k] if s > 0]
-
-        if not top_matches and candidates:
-            top_matches = [candidates[0].to_dict()]
-
-        return top_matches
+        return [d.to_dict() for s, d in scored[:top_k] if s > 0]
 
 # Global pipeline instance
 rag_pipeline = RAGPipeline()

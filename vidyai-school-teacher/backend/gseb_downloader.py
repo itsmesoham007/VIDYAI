@@ -97,8 +97,15 @@ def get_rich_chapter_narrative(grade: int, subject: str, no: int, title: str, co
             "5. **Traditional Crafts**: Patola of Patan (silk double ikat weaving with identical patterns on both sides), Surat's world-famous gold and silver Zari embroidery, and Bandhani tie-dye of Jamnagar and Jetpur."
         )
 
+    is_pure_science = (
+        "science" in subject.lower()
+        and "social" not in subject.lower()
+        and "political" not in subject.lower()
+        and "computer" not in subject.lower()
+    )
+
     # 4. Std 10 Science - Chemical Reactions & Equations
-    if grade == 10 and "Science" in subject and no == 1:
+    if grade == 10 and is_pure_science and no == 1:
         return (
             "### Comprehensive Study Notes: Chemical Reactions and Equations\n\n"
             "A chemical reaction involves breaking existing bonds between reactant atoms and forming new chemical bonds to produce distinct products with new properties.\n\n"
@@ -111,7 +118,7 @@ def get_rich_chapter_narrative(grade: int, subject: str, no: int, title: str, co
         )
 
     # 5. Std 10 Science - Electricity
-    if grade == 10 and "Science" in subject and ("Electricity" in title or no == 4 or no == 7 or no == 11):
+    if grade == 10 and is_pure_science and ("Electricity" in title or no == 4 or no == 7 or no == 11):
         return (
             "### Comprehensive Study Notes: Electricity and Circuit Laws\n\n"
             "#### 1. Ohm's Law:\n"
@@ -181,7 +188,7 @@ def get_chapter_board_qa(grade: int, subject: str, no: int, title: str, concepts
             "- **Model Answer**: Built in the 11th century by Queen Udayamati of the Solanki dynasty in memory of King Bhimdev I. "
             "It is an extraordinary seven-storeyed stepwell with over 500 sculptures of Lord Vishnu, declared a UNESCO World Heritage Site in 2014."
         )
-    elif grade == 10 and "Science" in subject and no == 1:
+    elif grade == 10 and "Science" in subject and "Social" not in subject and no == 1:
         return (
             "**GSEB 2-Mark Question**: Differentiate between a Combination Reaction and a Decomposition Reaction with balanced equations.\n"
             "- **Model Answer**: In combination, two reactants combine into one: CaO + H2O -> Ca(OH)2 + Heat. "

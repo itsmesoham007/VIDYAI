@@ -87,6 +87,12 @@ export class VidyAIChatHistory {
       session = this.startNewConversation(currentStandard, currentSubject);
     }
 
+    // Sync session metadata on the first message or update title
+    if (session.messages.length === 0) {
+      session.standard = currentStandard;
+      session.subject = currentSubject;
+    }
+
     session.messages = [
       ...session.messages,
       {

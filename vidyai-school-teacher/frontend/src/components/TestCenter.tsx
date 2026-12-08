@@ -60,6 +60,12 @@ export const TestCenter: React.FC<TestCenterProps> = ({
   const [savedMistakes, setSavedMistakes] = useState<boolean>(false);
 
   useEffect(() => {
+    if (subject) {
+      setTestSubject(subject);
+    }
+  }, [subject]);
+
+  useEffect(() => {
     loadTestHistory();
   }, [grade, studentName]);
 
