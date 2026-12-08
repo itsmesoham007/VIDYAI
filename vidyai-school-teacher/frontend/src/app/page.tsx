@@ -883,6 +883,7 @@ export default function Home() {
             onNavigateToChat={navigateToChatScoped}
             onOpenNotebook={() => setViewMode('notebook')}
             onOpenFlashcards={() => setIsFlashcardsOpen(true)}
+            onOpenDashboard={() => setViewMode('dashboard')}
           />
         )}
 

@@ -29,6 +29,7 @@ interface TestCenterProps {
   onNavigateToChat: (initialPrompt?: string, targetSubject?: string) => void;
   onOpenNotebook: () => void;
   onOpenFlashcards: () => void;
+  onOpenDashboard?: () => void;
 }
 
 export const TestCenter: React.FC<TestCenterProps> = ({
@@ -37,7 +38,8 @@ export const TestCenter: React.FC<TestCenterProps> = ({
   studentName,
   onNavigateToChat,
   onOpenNotebook,
-  onOpenFlashcards
+  onOpenFlashcards,
+  onOpenDashboard
 }) => {
   const studentId = `stu_${(studentName || 'student').toLowerCase().replace(/\s+/g, '_')}`;
 
@@ -345,7 +347,13 @@ export const TestCenter: React.FC<TestCenterProps> = ({
                               className={`p-3 rounded-xl border text-xs text-left transition-all flex items-start gap-2.5 ${optStyle}`}
                             >
                               <span className="font-mono font-bold opacity-80">{String.fromCharCode(65 + oIdx)}.</span>
-                              <span className="flex-1">{opt}</span>
+                              <div className="flex-1 min-w-0">
+                                <MarkdownWithMath
+                                  content={opt}
+                                  latexAllowed={grade >= 6}
+                                  className="text-inherit !text-xs !leading-snug !space-y-0"
+                                />
+                              </div>
                             </button>
                           );
                         })}
@@ -402,10 +410,13 @@ export const TestCenter: React.FC<TestCenterProps> = ({
                       )}
 
                       <button
-                        onClick={() => setIsTestActive(false)}
+                        onClick={() => {
+                          setIsTestActive(false);
+                          onOpenDashboard?.();
+                        }}
                         className="px-4 py-2 text-xs font-bold rounded-xl bg-[#C96442] hover:bg-[#B85536] text-white shadow-xs"
                       >
-                        Finish & View Dashboard
+                        Finish &amp; View Dashboard
                       </button>
                     </div>
                   </div>

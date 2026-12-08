@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { api, StudyNote } from '@/lib/api';
 import { MarkdownWithMath } from '@/lib/renderMarkdown';
+import { getCanonicalSubjectsForGrade, resolveCanonicalSubject } from '@/lib/subjects';
 
 interface StudyNotebookProps {
   grade: number;
@@ -41,11 +42,16 @@ export const StudyNotebook: React.FC<StudyNotebookProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // New Note Form State
+  const canonicalSubjects = getCanonicalSubjectsForGrade(grade);
   const [newTitle, setNewTitle] = useState<string>('');
-  const [newSubject, setNewSubject] = useState<string>(grade <= 8 ? 'Mathematics' : 'Physics');
+  const [newSubject, setNewSubject] = useState<string>(resolveCanonicalSubject(grade));
   const [newChapter, setNewChapter] = useState<string>('');
   const [newContent, setNewContent] = useState<string>('');
   const [newTags, setNewTags] = useState<string>('Revision, High-Yield');
+
+  useEffect(() => {
+    setNewSubject(prev => resolveCanonicalSubject(grade, prev));
+  }, [grade]);
 
   useEffect(() => {
     loadNotes();
@@ -322,13 +328,17 @@ $$\\frac{AD}{DB} = \\frac{AE}{EC}$$
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="text-[11px] font-bold text-[#6B6862] block mb-1">Subject</label>
-                <input
-                  type="text"
+                <select
                   value={newSubject}
                   onChange={(e) => setNewSubject(e.target.value)}
                   className="w-full px-3 py-1.5 text-xs bg-[#FAF9F5] rounded-xl border border-[#E5E3DC] focus:outline-none focus:border-[#C96442]"
-                  required
-                />
+                >
+                  {canonicalSubjects.map((sub) => (
+                    <option key={sub} value={sub}>
+                      {sub}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>

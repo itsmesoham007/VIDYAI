@@ -568,7 +568,7 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
       <div className="flex-1 min-w-0 min-h-0 flex flex-col relative overflow-hidden">
       
       {/* Top Claude Minimal Header */}
-      <header className="flex-shrink-0 px-3 sm:px-6 py-2 border-b border-[#E5E3DC] bg-[#FAF9F5]/95 backdrop-blur-sm z-20 flex flex-wrap items-center justify-between gap-2">
+      <header className="flex-shrink-0 px-3 sm:px-6 py-2 border-b border-[#E5E3DC] bg-[#FAF9F5]/95 backdrop-blur-sm z-30 flex flex-wrap items-center justify-between gap-2">
         {/* Left: Active Standard & Subject indicator */}
         <div className="flex items-center flex-wrap gap-2">
           <button
@@ -643,10 +643,10 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
             {isToolsMenuOpen && (
               <>
                 <div
-                  className="fixed inset-0 z-20"
+                  className="fixed inset-0 z-40"
                   onClick={() => setIsToolsMenuOpen(false)}
                 />
-                <div className="absolute right-0 mt-1.5 w-52 bg-white border border-[#E5E3DC] rounded-2xl shadow-xl p-1.5 z-30 space-y-0.5 animate-fadeIn">
+                <div className="absolute right-0 mt-1.5 w-52 bg-white border border-[#E5E3DC] rounded-2xl shadow-2xl p-1.5 z-50 space-y-0.5 animate-fadeIn">
                   {onOpenDoubtUpload && (
                     <button
                       type="button"

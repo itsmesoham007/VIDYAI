@@ -275,6 +275,13 @@ export const ExerciseZone: React.FC<ExerciseZoneProps> = ({
         "Find the vector and Cartesian equations of the line passing through (2, -1, 4) in direction i + 2j - k."
       ];
     }
+    if (s.includes('soc') || s.includes('hist') || s.includes('geo') || s.includes('polit')) {
+      return [
+        "Explain the main causes of the Revolt of 1857 according to GSEB textbook.",
+        "Describe the architectural heritage of Gujarat with special reference to Modhera Sun Temple.",
+        "What are the Fundamental Rights guaranteed by the Constitution of India?"
+      ];
+    }
     if (s.includes('sci') || s.includes('phys') || s.includes('chem') || s.includes('bio') || s.includes('evs')) {
       if (g <= 5) return [
         "What are the three states of matter? Give two examples of each.",
@@ -295,13 +302,6 @@ export const ExerciseZone: React.FC<ExerciseZoneProps> = ({
         "Derive the expression for electric field intensity on the axial line of an electric dipole.",
         "State Raoult's Law for solutions of volatile liquids and write its mathematical equation.",
         "Describe the mechanism of DNA replication with relevant enzymes."
-      ];
-    }
-    if (s.includes('soc') || s.includes('hist') || s.includes('geo')) {
-      return [
-        "Explain the main causes of the Revolt of 1857 according to GSEB textbook.",
-        "Describe the architectural heritage of Gujarat with special reference to Modhera Sun Temple.",
-        "What are the Fundamental Rights guaranteed by the Constitution of India?"
       ];
     }
     return [
@@ -602,31 +602,14 @@ export const ExerciseZone: React.FC<ExerciseZoneProps> = ({
                     </div>
                   </div>
 
-                  {/* PDF Embed / Object */}
-                  <div className="flex-1 w-full h-full overflow-hidden flex items-center justify-center bg-[#525659]">
-                    <object
-                      data={`${pdfUrl}#zoom=${zoomLevel}`}
-                      type="application/pdf"
-                      className="w-full h-full border-none shadow-lg"
-                    >
-                      <iframe
-                        src={`${pdfUrl}#zoom=${zoomLevel}`}
-                        className="w-full h-full border-none"
-                        title="GSEB Textbook Solved Exercise PDF"
-                      >
-                        <div className="p-8 text-center text-white space-y-4">
-                          <p>Your browser does not support embedded PDF viewing.</p>
-                          <a
-                            href={pdfUrl}
-                            download
-                            className="px-4 py-2 rounded-xl bg-[#C96442] text-white font-bold inline-flex items-center gap-2"
-                          >
-                            <Download className="w-4 h-4" />
-                            <span>Download Chapter Solved PDF</span>
-                          </a>
-                        </div>
-                      </iframe>
-                    </object>
+                  {/* Single Clean PDF Embed */}
+                  <div className="flex-1 w-full h-full overflow-hidden flex items-center justify-center bg-[#FAF9F5]">
+                    <iframe
+                      key={`${pdfUrl}-${zoomLevel}`}
+                      src={`${pdfUrl}#zoom=${zoomLevel}&navpanes=0`}
+                      className="w-full h-full border-none bg-white"
+                      title="GSEB Textbook Solved Exercise PDF"
+                    />
                   </div>
                 </div>
 

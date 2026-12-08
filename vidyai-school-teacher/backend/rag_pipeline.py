@@ -6,6 +6,8 @@ Strict Standard-First Filtering in ChromaDB & Gemini text-embedding-004 Integrat
 
 import os
 import re
+import hashlib
+import threading
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 from config import CURRICULUM_DIR, CHROMA_DB_DIR, GEMINI_API_KEY, EMBEDDING_MODEL
@@ -331,6 +333,7 @@ class RAGPipeline:
         self.curriculum_dir = Path(CURRICULUM_DIR)
         self.chroma_client = None
         self.collection = None
+        self._chroma_ready = False
         self.in_memory_docs: List[GSEBDocumentChunk] = []
         self._init_vector_store()
         self.ingest_curriculum()
@@ -487,21 +490,33 @@ class RAGPipeline:
                         "chapter": pc["chapter"]
                     })
 
-        # Batch upsert into ChromaDB
+        # Batch upsert into ChromaDB (run sync check fast; embed in background thread so server binds port instantly)
         if self.collection and batch_ids:
             try:
+                corpus_hash = hashlib.sha256("\n".join(batch_docs).encode("utf-8")).hexdigest()[:16]
+                hash_file = Path(CHROMA_DB_DIR) / ".curriculum_hash"
+                prev_hash = hash_file.read_text(encoding="utf-8").strip() if hash_file.exists() else ""
                 existing_count = self.collection.count()
-                if existing_count >= len(batch_ids) and existing_count > 0:
-                    print(f"[RAG] ChromaDB collection already loaded with {existing_count} chunks. Skipping re-embedding.")
+                if existing_count >= len(batch_ids) and existing_count > 0 and prev_hash == corpus_hash:
+                    self._chroma_ready = True
+                    print(f"[RAG] ChromaDB collection already loaded with {existing_count} synced chunks. Skipping re-embedding.")
                 else:
-                    # Upsert in chunks of 50 for optimal vector performance
-                    print(f"[RAG] Upserting {len(batch_ids)} chunks into ChromaDB...")
-                    for i in range(0, len(batch_ids), 50):
-                        self.collection.upsert(
-                            ids=batch_ids[i:i+50],
-                            documents=batch_docs[i:i+50],
-                            metadatas=batch_metas[i:i+50]
-                        )
+                    def _background_upsert():
+                        try:
+                            print(f"[RAG] Background-upserting {len(batch_ids)} synced chunks into ChromaDB...")
+                            for i in range(0, len(batch_ids), 50):
+                                self.collection.upsert(
+                                    ids=batch_ids[i:i+50],
+                                    documents=batch_docs[i:i+50],
+                                    metadatas=batch_metas[i:i+50]
+                                )
+                            hash_file.write_text(corpus_hash, encoding="utf-8")
+                            self._chroma_ready = True
+                            print(f"[RAG] Background ChromaDB sync complete ({len(batch_ids)} chunks).")
+                        except Exception as bg_err:
+                            print(f"[RAG] ChromaDB background upsert note: {bg_err}")
+
+                    threading.Thread(target=_background_upsert, daemon=True).start()
             except Exception as ce:
                 print(f"[RAG] ChromaDB batch upsert note: {ce}")
 
@@ -526,8 +541,8 @@ class RAGPipeline:
         if not query_tokens:
             query_tokens = raw_tokens
 
-        # 1. Query ChromaDB with strict Standard AND strict canonical Subject filter
-        if self.collection:
+        # 1. Query ChromaDB with strict Standard AND strict canonical Subject filter (once ready)
+        if self.collection and self._chroma_ready:
             try:
                 where_filter = {
                     "$and": [

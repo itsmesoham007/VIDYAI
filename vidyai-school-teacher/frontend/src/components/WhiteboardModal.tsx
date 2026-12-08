@@ -49,6 +49,18 @@ export const WhiteboardModal: React.FC<WhiteboardModalProps> = ({
     '#a78bfa', // Purple
   ];
 
+  // Close cleanly on Escape key
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   // Initialize and redraw background
   useEffect(() => {
     if (!isOpen) return;

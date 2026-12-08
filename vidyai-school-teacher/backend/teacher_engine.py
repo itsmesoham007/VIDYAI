@@ -259,7 +259,11 @@ def safe_eval_math_expr(expr_str: str) -> Optional[float]:
 class TeacherEngine:
     def __init__(self):
         self.api_key = os.getenv("GEMINI_API_KEY", "") or GEMINI_API_KEY
-        self.default_model = os.getenv("GEMINI_MODEL", "") or GEMINI_MODEL or "gemini-3.1-flash-lite"
+        env_model = os.getenv("GEMINI_MODEL", "")
+        if env_model and "3.1-flash-lite" not in env_model and "2.5" not in env_model and "3.8" not in env_model:
+            self.default_model = env_model
+        else:
+            self.default_model = "gemini-flash-lite-latest"
         self.fallback_models = []
         for m in [self.default_model, *GEMINI_FALLBACK_MODELS]:
             if m and m not in self.fallback_models:
@@ -270,7 +274,6 @@ class TeacherEngine:
     def _init_gemini_client(self):
         # Re-read environment variables in case .env was modified at runtime
         self.api_key = os.getenv("GEMINI_API_KEY", "") or self.api_key
-        self.default_model = os.getenv("GEMINI_MODEL", "") or self.default_model or "gemini-3.1-flash-lite"
         if not self.api_key:
             print("[Engine] Notice: GEMINI_API_KEY not configured. Textbook-grounded curriculum answers active.")
             self.client = None
@@ -280,9 +283,9 @@ class TeacherEngine:
             if _GENAI_AVAILABLE is True:
                 self.client = genai.Client(
                     api_key=self.api_key,
-                    http_options=types.HttpOptions(timeout=10000)
+                    http_options=types.HttpOptions(timeout=12000)
                 )
-                print(f"[Engine] Official Google GenAI SDK client initialized with {self.default_model} (10s timeout).")
+                print(f"[Engine] Official Google GenAI SDK client initialized with {self.default_model} (12s timeout).")
             elif _GENAI_AVAILABLE == "legacy":
                 legacy_genai.configure(api_key=self.api_key)
                 self.client = legacy_genai.GenerativeModel(self.default_model)
@@ -890,6 +893,7 @@ class TeacherEngine:
             full_prompt = f"{system_prompt}\n\nConversation:\n{conversation_text}"
 
             for target_model in models_to_try:
+                yielded_any = False
                 try:
                     response_stream = self.client.models.generate_content_stream(
                         model=target_model,
@@ -901,11 +905,17 @@ class TeacherEngine:
                     )
                     for chunk in response_stream:
                         if hasattr(chunk, "text") and chunk.text:
+                            yielded_any = True
                             yield chunk.text
-                    stream_succeeded = True
-                    return
+                    if yielded_any:
+                        stream_succeeded = True
+                        return
                 except Exception as e:
                     print(f"[Engine] Streaming attempt failed on {target_model}: {e}")
+                    if yielded_any:
+                        # Avoid appending a second response onto a partially streamed reply
+                        stream_succeeded = True
+                        return
 
         # Fallback to math, creative, greeting, or textbook reply
         if not stream_succeeded:
@@ -1601,9 +1611,9 @@ class TeacherEngine:
         # Fallback if no specific textbook chunk was retrieved
         fallback_reply = (
             f"{api_notice}"
-            f"Hello! Regarding your inquiry about **'{query}'** in Standard {grade} {subject}:\n\n"
-            f"Please verify your topic in the GSEB Standard {grade} {subject} syllabus. "
-            f"To get live generative answers from Google Gemini 3.5 Flash, make sure to add `GEMINI_API_KEY` to your `.env` file."
+            f"Hello! Regarding your question about **'{query}'** in Standard {grade} {subject}:\n\n"
+            f"Our AI tutor experienced a brief delay while generating a full explanation. "
+            f"Please click retry or resend your question in a moment, or explore your Standard {grade} {subject} chapters in the Books & Swadhyay tab."
         )
         return fallback_reply, [f"Standard {grade} {subject} Topics", "Take a GSEB Quiz", "Explore GSEB Textbooks"]
 
@@ -1755,7 +1765,7 @@ class TeacherEngine:
                     "3. If socratic_mode is True, guide them step-by-step with intuitive scaffolding before giving the answer.\n"
                     "Format response strictly as valid JSON with keys: extracted_text, concept_identified, teaching_response, hints (array of 2 strings)."
                 )
-                for target_model in self.fallback_models:
+                for target_model in self.fallback_models[:3]:
                     try:
                         response = self.client.models.generate_content(
                             model=target_model,
@@ -1837,7 +1847,7 @@ class TeacherEngine:
                 "  ]\n"
                 "}"
             )
-            for target_model in self.fallback_models:
+            for target_model in self.fallback_models[:3]:
                 try:
                     if _GENAI_AVAILABLE is True and hasattr(self.client, "models"):
                         res = self.client.models.generate_content(
@@ -1964,7 +1974,7 @@ class TeacherEngine:
                     "  ]\n"
                     "}"
                 )
-                for target_model in self.fallback_models:
+                for target_model in self.fallback_models[:3]:
                     try:
                         if _GENAI_AVAILABLE is True and hasattr(self.client, "models"):
                             res = self.client.models.generate_content(
@@ -2092,7 +2102,7 @@ class TeacherEngine:
                 "  \"final_answer\": \"Concise final numerical value, formula, or conclusion statement\",\n"
                 "  \"board_tip\": \"High-yield GSEB Board exam tip, marking scheme note, or common mistake to avoid\",\n"
                 "  \"bilingual_glossary\": [\n"
-                "    {\"english_term\": \"Term in English\", \"gujarati_term\": \"ગુજરાતી અર્થ (Transliteration)\", \"definition\": \"Simple definition\"}\n"
+                "    {\"english_term\": \"Term in English\", \"gujarati_term\": \"ગુજરાતી અર્થ (Transliteration in Latin, STRICTLY Gujarati Unicode script ONLY — never Devanagari/Hindi/Bengali/Telugu)\", \"definition\": \"Simple plain-text definition without raw $...$ LaTeX\"}\n"
                 "  ],\n"
                 "  \"twin_question\": {\n"
                 "    \"question\": \"A similar parallel question with different numbers/context to test comprehension\",\n"
@@ -2103,7 +2113,7 @@ class TeacherEngine:
                 "}"
             )
 
-            for target_model in self.fallback_models:
+            for target_model in self.fallback_models[:3]:
                 try:
                     if _GENAI_AVAILABLE is True and hasattr(self.client, "models"):
                         res = self.client.models.generate_content(
