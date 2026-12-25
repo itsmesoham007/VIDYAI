@@ -30,6 +30,7 @@ from config import (
     GEMINI_MODEL,
     DEFAULT_GEMINI_MODEL,
     ALLOWED_GEMINI_MODELS,
+    MODEL_DISPLAY_NAMES,
     GEMINI_CHAT_FALLBACK_ORDER,
     GEMINI_FALLBACK_MODELS,
     get_grade_tier,
@@ -41,6 +42,25 @@ from config import (
     BOARD_NAME,
     BOARD_MEDIUM
 )
+
+
+def get_model_display_name(model_id: Optional[str]) -> str:
+    """Maps an internal model ID to its custom VidyAI display name without exposing raw model IDs."""
+    if isinstance(model_id, str):
+        cleaned = model_id.strip()
+        if cleaned in MODEL_DISPLAY_NAMES:
+            return MODEL_DISPLAY_NAMES[cleaned]
+        if "textbook" in cleaned.lower():
+            return "VidyAI Textbook Grounded"
+        if "math solver" in cleaned.lower():
+            return "VidyAI Math Solver"
+        if "visual generator" in cleaned.lower():
+            return "VidyAI Visual Generator"
+        if "creative writer" in cleaned.lower():
+            return "VidyAI Creative Writer"
+        if "teacher welcome" in cleaned.lower():
+            return "VidyAI Nova"
+    return "VidyAI Nova"
 
 
 def validate_chat_model(model: Optional[str]) -> str:
@@ -508,7 +528,9 @@ class TeacherEngine:
                 citations=[],
                 grade_tier=tier,
                 model_used=requested_model,
+                model_display_name=get_model_display_name(requested_model),
                 requested_model=requested_model,
+                requested_model_display_name=get_model_display_name(requested_model),
                 fallback_used=False,
                 board=board,
                 medium=medium,
@@ -534,7 +556,9 @@ class TeacherEngine:
                 citations=["VidyAI Platform Architecture • Created and Developed by Soham Rajpurohit"],
                 grade_tier=tier,
                 model_used=requested_model,
+                model_display_name=get_model_display_name(requested_model),
                 requested_model=requested_model,
+                requested_model_display_name=get_model_display_name(requested_model),
                 fallback_used=False,
                 board=board,
                 medium=medium,
@@ -557,7 +581,9 @@ class TeacherEngine:
                 citations=[f"GSEB Standard {grade} {subject}: Educational Visual & Diagram Analysis"],
                 grade_tier=tier,
                 model_used=requested_model,
+                model_display_name=get_model_display_name(requested_model),
                 requested_model=requested_model,
+                requested_model_display_name=get_model_display_name(requested_model),
                 fallback_used=False,
                 board=board,
                 medium=medium,
@@ -716,7 +742,9 @@ class TeacherEngine:
                             citations=citations,
                             grade_tier=tier,
                             model_used=target_model,
+                            model_display_name=get_model_display_name(target_model),
                             requested_model=requested_model,
+                            requested_model_display_name=get_model_display_name(requested_model),
                             fallback_used=fallback_used,
                             fallback_reason=first_fallback_reason if fallback_used else None,
                             board=board,
@@ -739,16 +767,16 @@ class TeacherEngine:
         # 5. Direct Factual Grounding (ZERO FAKE TEMPLATES)
         if is_math:
             reply, followups = self._synthesize_math_response(grade=grade, query=last_user_query, student_name=student_name)
-            model_tag = f"{requested_model} (GSEB Math Solver)"
+            model_tag = "VidyAI Math Solver"
         elif is_image:
             reply, followups = self._synthesize_image_response(grade=grade, subject=effective_subject, query=last_user_query, student_name=student_name)
-            model_tag = f"{requested_model} (GSEB Visual Generator)"
+            model_tag = "VidyAI Visual Generator"
         elif is_creative:
             reply, followups = self._synthesize_creative_response(grade=grade, subject=effective_subject, query=last_user_query, student_name=student_name)
-            model_tag = f"{requested_model} (GSEB Creative Writer)"
+            model_tag = "VidyAI Creative Writer"
         elif is_greeting:
             reply, followups = self._synthesize_greeting_response(grade=grade, subject=effective_subject, student_name=student_name)
-            model_tag = f"{requested_model} (GSEB Teacher Welcome)"
+            model_tag = "VidyAI Nova"
         else:
             reply, followups = self._synthesize_grounded_textbook_response(
                 grade=grade,
@@ -758,7 +786,7 @@ class TeacherEngine:
                 socratic_mode=socratic_mode,
                 api_error=last_gemini_error
             )
-            model_tag = "GSEB Textbook Grounded"
+            model_tag = "VidyAI Textbook Grounded"
 
         return ChatResponse(
             reply=reply,
@@ -766,9 +794,11 @@ class TeacherEngine:
             citations=citations,
             grade_tier=tier,
             model_used=model_tag,
+            model_display_name=model_tag,
             requested_model=requested_model,
+            requested_model_display_name=get_model_display_name(requested_model),
             fallback_used=True,
-            fallback_reason=first_fallback_reason or "Gemini models temporarily unavailable",
+            fallback_reason=first_fallback_reason or "temporarily unavailable",
             board=board,
             medium=medium,
             is_out_of_scope=False
@@ -840,7 +870,9 @@ class TeacherEngine:
                 "type": "meta",
                 "meta": {
                     "requested_model": requested_model,
+                    "requested_model_display_name": get_model_display_name(requested_model),
                     "model_used": requested_model,
+                    "model_display_name": get_model_display_name(requested_model),
                     "fallback_used": False,
                     "fallback_reason": None
                 }
@@ -860,7 +892,9 @@ class TeacherEngine:
                 "type": "meta",
                 "meta": {
                     "requested_model": requested_model,
+                    "requested_model_display_name": get_model_display_name(requested_model),
                     "model_used": requested_model,
+                    "model_display_name": get_model_display_name(requested_model),
                     "fallback_used": False,
                     "fallback_reason": None
                 }
@@ -881,7 +915,9 @@ class TeacherEngine:
                 "type": "meta",
                 "meta": {
                     "requested_model": requested_model,
+                    "requested_model_display_name": get_model_display_name(requested_model),
                     "model_used": requested_model,
+                    "model_display_name": get_model_display_name(requested_model),
                     "fallback_used": False,
                     "fallback_reason": None
                 }
@@ -1023,7 +1059,9 @@ class TeacherEngine:
                                     "type": "meta",
                                     "meta": {
                                         "requested_model": requested_model,
+                                        "requested_model_display_name": get_model_display_name(requested_model),
                                         "model_used": target_model,
+                                        "model_display_name": get_model_display_name(target_model),
                                         "fallback_used": fallback_used,
                                         "fallback_reason": first_fallback_reason if fallback_used else None
                                     }
@@ -1051,9 +1089,11 @@ class TeacherEngine:
                 "type": "meta",
                 "meta": {
                     "requested_model": requested_model,
-                    "model_used": "GSEB Textbook Grounded",
+                    "requested_model_display_name": get_model_display_name(requested_model),
+                    "model_used": "VidyAI Textbook Grounded",
+                    "model_display_name": "VidyAI Textbook Grounded",
                     "fallback_used": True,
-                    "fallback_reason": first_fallback_reason or "Gemini models temporarily unavailable"
+                    "fallback_reason": first_fallback_reason or "temporarily unavailable"
                 }
             }
             if is_math:

@@ -73,7 +73,7 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
         onClick={() => setIsOpen((prev) => !prev)}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
-        aria-label={`Select Gemini model (current: ${activeOption.label})`}
+        aria-label={`Select VidyAI model (current: ${activeOption.label})`}
         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all select-none ${
           isOpen
             ? 'bg-white border-[#C96442]/50 text-[#1F1E1D] shadow-sm ring-2 ring-[#C96442]/10'
@@ -95,11 +95,11 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
       {isOpen && (
         <div
           role="listbox"
-          aria-label="Gemini models"
+          aria-label="VidyAI models"
           className="absolute left-0 bottom-full mb-2 w-64 sm:w-72 bg-white border border-[#E5E3DC] rounded-2xl shadow-xl p-1.5 z-50 animate-fadeIn"
         >
           <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#949088]">
-            Choose Gemini Model
+            Choose VidyAI Model
           </div>
 
           <div className="space-y-0.5">

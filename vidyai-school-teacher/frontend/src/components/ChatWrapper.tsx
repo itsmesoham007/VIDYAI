@@ -407,7 +407,9 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
             image_url: imgMatch ? imgMatch[2] : undefined,
             action_type: imgMatch ? 'generate_image' : undefined,
             model_used: meta?.model_used || selectedModel,
+            model_display_name: getModelLabel(meta?.model_used || selectedModel, meta?.model_display_name),
             requested_model: meta?.requested_model || selectedModel,
+            requested_model_display_name: getModelLabel(meta?.requested_model || selectedModel, meta?.requested_model_display_name),
             fallback_used: Boolean(meta?.fallback_used),
             fallback_reason: meta?.fallback_reason || undefined
           };
@@ -426,7 +428,9 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
             image_url: assistantMsg.image_url,
             action_type: assistantMsg.action_type,
             model_used: assistantMsg.model_used,
+            model_display_name: assistantMsg.model_display_name,
             requested_model: assistantMsg.requested_model,
+            requested_model_display_name: assistantMsg.requested_model_display_name,
             fallback_used: assistantMsg.fallback_used,
             fallback_reason: assistantMsg.fallback_reason
           });
@@ -458,7 +462,9 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
               image_url: data.image_url,
               action_type: data.action_type,
               model_used: data.model_used || selectedModel,
+              model_display_name: getModelLabel(data.model_used || selectedModel, data.model_display_name),
               requested_model: data.requested_model || selectedModel,
+              requested_model_display_name: getModelLabel(data.requested_model || selectedModel, data.requested_model_display_name),
               fallback_used: Boolean(data.fallback_used),
               fallback_reason: data.fallback_reason || undefined
             };
@@ -475,7 +481,9 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
               image_url: data.image_url,
               action_type: data.action_type,
               model_used: assistantMsg.model_used,
+              model_display_name: assistantMsg.model_display_name,
               requested_model: assistantMsg.requested_model,
+              requested_model_display_name: assistantMsg.requested_model_display_name,
               fallback_used: assistantMsg.fallback_used,
               fallback_reason: assistantMsg.fallback_reason
             });
@@ -523,7 +531,9 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
           image_url: data.image_url,
           action_type: data.action_type,
           model_used: data.model_used || selectedModel,
+          model_display_name: getModelLabel(data.model_used || selectedModel, data.model_display_name),
           requested_model: data.requested_model || selectedModel,
+          requested_model_display_name: getModelLabel(data.requested_model || selectedModel, data.requested_model_display_name),
           fallback_used: Boolean(data.fallback_used),
           fallback_reason: data.fallback_reason || undefined
         };
@@ -536,7 +546,9 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
           image_url: data.image_url,
           action_type: data.action_type,
           model_used: assistantMsg.model_used,
+          model_display_name: assistantMsg.model_display_name,
           requested_model: assistantMsg.requested_model,
+          requested_model_display_name: assistantMsg.requested_model_display_name,
           fallback_used: assistantMsg.fallback_used,
           fallback_reason: assistantMsg.fallback_reason
         });
@@ -872,9 +884,9 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
                           <VidyAILogo size={18} />
                           <span className="font-semibold text-[#1F1E1D]">VidyAI Teacher</span>
                           <span className="text-[10px] text-[#949088]">• Std {grade} {subject}</span>
-                          {msg.model_used && (
+                          {(msg.model_display_name || msg.model_used) && (
                             <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[#F3F1EC] border border-[#E5E3DC] text-[#6B6862] font-medium">
-                              {getModelLabel(msg.model_used)}
+                              {getModelLabel(msg.model_used, msg.model_display_name)}
                             </span>
                           )}
                         </div>
@@ -898,13 +910,13 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
                     </div>
 
                     {/* Subtle fallback notice when a different model answered */}
-                    {!isUser && msg.fallback_used && msg.model_used && (
+                    {!isUser && msg.fallback_used && (msg.model_display_name || msg.model_used) && (
                       <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200/80 text-[11px] text-amber-800 max-w-2xl">
                         <Info className="w-3 h-3 text-amber-600 shrink-0" />
                         <span>
                           {msg.requested_model && msg.requested_model !== msg.model_used
-                            ? `Switched from ${getModelLabel(msg.requested_model)} to ${getModelLabel(msg.model_used)}`
-                            : `Answered using ${getModelLabel(msg.model_used)}`}
+                            ? `Switched from ${getModelLabel(msg.requested_model, msg.requested_model_display_name)} to ${getModelLabel(msg.model_used, msg.model_display_name)}`
+                            : `Answered using ${getModelLabel(msg.model_used, msg.model_display_name)}`}
                           {msg.fallback_reason ? ` (${msg.fallback_reason})` : ''}.
                         </span>
                       </div>
@@ -968,9 +980,9 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
                     <VidyAILogo size={18} animated={true} />
                     <span className="font-semibold text-[#1F1E1D]">VidyAI Teacher</span>
                     <span className="text-[10px] text-[#949088]">• Thinking...</span>
-                    {(streamingMeta?.model_used || selectedModel) && (
+                    {(streamingMeta?.model_display_name || streamingMeta?.model_used || selectedModel) && (
                       <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[#F3F1EC] border border-[#E5E3DC] text-[#6B6862] font-medium">
-                        {getModelLabel(streamingMeta?.model_used || selectedModel)}
+                        {getModelLabel(streamingMeta?.model_used || selectedModel, streamingMeta?.model_display_name)}
                       </span>
                     )}
                   </div>
@@ -978,13 +990,13 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
                     <MarkdownWithMath content={streamingText} latexAllowed={grade >= 6} />
                     <span className="inline-block w-2 h-4 bg-[#C96442] ml-1 animate-pulse align-middle" />
                   </div>
-                  {streamingMeta?.fallback_used && streamingMeta?.model_used && (
+                  {streamingMeta?.fallback_used && (streamingMeta?.model_display_name || streamingMeta?.model_used) && (
                     <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200/80 text-[11px] text-amber-800 max-w-2xl">
                       <Info className="w-3 h-3 text-amber-600 shrink-0" />
                       <span>
                         {streamingMeta.requested_model && streamingMeta.requested_model !== streamingMeta.model_used
-                          ? `Switched from ${getModelLabel(streamingMeta.requested_model)} to ${getModelLabel(streamingMeta.model_used)}`
-                          : `Answered using ${getModelLabel(streamingMeta.model_used)}`}
+                          ? `Switched from ${getModelLabel(streamingMeta.requested_model, streamingMeta.requested_model_display_name)} to ${getModelLabel(streamingMeta.model_used, streamingMeta.model_display_name)}`
+                          : `Answered using ${getModelLabel(streamingMeta.model_used, streamingMeta.model_display_name)}`}
                         {streamingMeta.fallback_reason ? ` (${streamingMeta.fallback_reason})` : ''}.
                       </span>
                     </div>
@@ -1029,7 +1041,7 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
       {/* Claude Prompt Bar (Pinned Cleanly at Bottom of Chat Viewport) */}
       <div className="flex-shrink-0 bg-[#FAF9F5] border-t border-[#E5E3DC]/60 pt-2 pb-3 px-4 z-20">
         <div className="max-w-3xl mx-auto">
-          {/* Compact Gemini Model Selector above the chat input box */}
+          {/* Compact VidyAI Model Selector above the chat input box */}
           <div className="flex items-center justify-between gap-2 mb-2 px-0.5">
             <ModelSelector
               value={selectedModel}

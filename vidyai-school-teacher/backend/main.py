@@ -43,6 +43,7 @@ from config import (
     GEMINI_MODEL,
     DEFAULT_GEMINI_MODEL,
     ALLOWED_GEMINI_MODELS,
+    MODEL_DISPLAY_NAMES,
     get_grade_tier,
     get_subjects_for_grade,
     BOARD_NAME,
@@ -146,18 +147,19 @@ def health_check():
 def get_models():
     return {
         "active_model": DEFAULT_GEMINI_MODEL,
+        "active_model_display_name": MODEL_DISPLAY_NAMES[DEFAULT_GEMINI_MODEL],
         "available_models": [
             {
                 "id": "gemini-helium",
-                "name": "Helium",
-                "description": "Fast everyday help",
+                "name": "VidyAI Nova",
+                "description": "Fast everyday study",
                 "is_default": True,
                 "supports_reasoning": True,
                 "is_specialized": False
             },
             {
                 "id": "gemini-4-neon",
-                "name": "Neon",
+                "name": "VidyAI Pulse",
                 "description": "Deeper explanations",
                 "is_default": False,
                 "supports_reasoning": True,
@@ -165,7 +167,7 @@ def get_models():
             },
             {
                 "id": "gemini-4-carbon",
-                "name": "Carbon",
+                "name": "VidyAI Apex",
                 "description": "Hardest math & science",
                 "is_default": False,
                 "supports_reasoning": True,
@@ -173,7 +175,7 @@ def get_models():
             },
             {
                 "id": "gemini-3.5-flash-lite",
-                "name": "Flash-Lite",
+                "name": "VidyAI Spark",
                 "description": "Instant & lightweight",
                 "is_default": False,
                 "supports_reasoning": False,

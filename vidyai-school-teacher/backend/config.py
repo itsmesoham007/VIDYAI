@@ -23,6 +23,12 @@ ALLOWED_GEMINI_MODELS: List[str] = [
     "gemini-4-carbon",
     "gemini-3.5-flash-lite",
 ]
+MODEL_DISPLAY_NAMES: Dict[str, str] = {
+    "gemini-helium": "VidyAI Nova",
+    "gemini-4-neon": "VidyAI Pulse",
+    "gemini-4-carbon": "VidyAI Apex",
+    "gemini-3.5-flash-lite": "VidyAI Spark",
+}
 GEMINI_CHAT_FALLBACK_ORDER: List[str] = [
     "gemini-helium",
     "gemini-3.5-flash-lite",

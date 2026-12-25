@@ -33,10 +33,10 @@ export const DEFAULT_GEMINI_MODEL: GeminiModelId = 'gemini-helium';
 export const MODEL_STORAGE_KEY = 'vidyai_selected_model_v1';
 
 export const GEMINI_MODEL_OPTIONS: GeminiModelOption[] = [
-  { id: 'gemini-helium', label: 'Helium', subtitle: 'Fast everyday help', isDefault: true },
-  { id: 'gemini-4-neon', label: 'Neon', subtitle: 'Deeper explanations' },
-  { id: 'gemini-4-carbon', label: 'Carbon', subtitle: 'Hardest math & science' },
-  { id: 'gemini-3.5-flash-lite', label: 'Flash-Lite', subtitle: 'Instant & lightweight' },
+  { id: 'gemini-helium', label: 'VidyAI Nova', subtitle: 'Fast everyday study', isDefault: true },
+  { id: 'gemini-4-neon', label: 'VidyAI Pulse', subtitle: 'Deeper explanations' },
+  { id: 'gemini-4-carbon', label: 'VidyAI Apex', subtitle: 'Hardest math & science' },
+  { id: 'gemini-3.5-flash-lite', label: 'VidyAI Spark', subtitle: 'Instant & lightweight' },
 ];
 
 export function isValidGeminiModel(value: unknown): value is GeminiModelId {
@@ -46,15 +46,26 @@ export function isValidGeminiModel(value: unknown): value is GeminiModelId {
   );
 }
 
-export function getModelLabel(modelId?: string): string {
-  if (!modelId) return '';
+export function getModelLabel(modelId?: string, displayName?: string): string {
+  if (displayName && displayName.trim() && !/^gemini-/i.test(displayName.trim())) {
+    return displayName.trim();
+  }
+  if (!modelId) return 'VidyAI Nova';
   const match = GEMINI_MODEL_OPTIONS.find((opt) => opt.id === modelId);
-  return match ? match.label : modelId;
+  if (match) return match.label;
+  // Never leak raw Gemini model IDs into the UI
+  if (/^gemini-/i.test(modelId.trim())) {
+    return 'VidyAI Nova';
+  }
+  if (modelId.toLowerCase().includes('textbook')) return 'VidyAI Textbook Grounded';
+  return modelId;
 }
 
 export interface ChatStreamMeta {
   requested_model?: string;
+  requested_model_display_name?: string;
   model_used?: string;
+  model_display_name?: string;
   fallback_used?: boolean;
   fallback_reason?: string | null;
 }
@@ -71,7 +82,9 @@ export interface ChatMessage {
   image_url?: string;
   action_type?: string;
   model_used?: string;
+  model_display_name?: string;
   requested_model?: string;
+  requested_model_display_name?: string;
   fallback_used?: boolean;
   fallback_reason?: string | null;
 }
@@ -82,7 +95,9 @@ export interface ChatResponse {
   citations: string[];
   grade_tier: 'primary' | 'middle' | 'senior';
   model_used?: string;
+  model_display_name?: string;
   requested_model?: string;
+  requested_model_display_name?: string;
   fallback_used?: boolean;
   fallback_reason?: string | null;
   board?: string;
@@ -339,7 +354,8 @@ const fallbackReply = (grade: number, subject: string, query: string, socratic: 
       suggested_followups: ['Count with fresh apples! 🍎', 'What is 5 + 5? ⭐', 'Tell me another math riddle! 🎈'],
       citations: [`GSEB Std ${grade} ${subject}: Math-Magic Curriculum`],
       grade_tier: 'primary',
-      model_used: 'gemini-2.5-flash',
+      model_used: 'gemini-helium',
+      model_display_name: 'VidyAI Nova',
       board: 'GSEB',
       medium: 'English'
     };
@@ -349,7 +365,8 @@ const fallbackReply = (grade: number, subject: string, query: string, socratic: 
       suggested_followups: ['Explain Conduction vs Convection', 'Show a 2-mark GSEB Board definition', 'Give me a practice problem'],
       citations: [`GSEB Std ${grade} ${subject}: Science & Technology`],
       grade_tier: 'middle',
-      model_used: 'gemini-2.5-flash',
+      model_used: 'gemini-helium',
+      model_display_name: 'VidyAI Nova',
       board: 'GSEB',
       medium: 'English'
     };
@@ -359,7 +376,8 @@ const fallbackReply = (grade: number, subject: string, query: string, socratic: 
       suggested_followups: ['Derive electric field using Gauss\'s Law', 'Solve with dielectric constant K', 'High-yield GSEB Board questions'],
       citations: [`GSEB Std ${grade} ${subject}: HSC Board Textbook`],
       grade_tier: 'senior',
-      model_used: 'gemini-2.5-flash',
+      model_used: 'gemini-helium',
+      model_display_name: 'VidyAI Nova',
       board: 'GSEB',
       medium: 'English'
     };
