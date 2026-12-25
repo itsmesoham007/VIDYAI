@@ -15,11 +15,10 @@ import {
   Bookmark,
   FileText,
   Award,
-  Play,
   Heart,
   Code2,
 } from 'lucide-react';
-import { IntroVideoSplash } from '@/components/IntroVideoSplash';
+import { LoadingScreen } from '@/components/LoadingScreen';
 import { AuthScreen } from '@/components/AuthScreen';
 import { StandardSelectionScreen } from '@/components/StandardSelectionScreen';
 import { UserProfileBadge } from '@/components/UserProfileBadge';
@@ -73,7 +72,10 @@ export default function Home() {
   const [isWhiteboardOpen, setIsWhiteboardOpen] = useState<boolean>(false);
   const [isFlashcardsOpen, setIsFlashcardsOpen] = useState<boolean>(false);
   const [chatInitialPrompt, setChatInitialPrompt] = useState<string>('');
-  const [showIntro, setShowIntro] = useState<boolean>(false);
+  const [loaderProgress, setLoaderProgress] = useState<number>(12);
+  const [loaderMessage, setLoaderMessage] = useState<string>('Starting VidyAI...');
+  const [loaderExiting, setLoaderExiting] = useState<boolean>(false);
+  const [bootDone, setBootDone] = useState<boolean>(false);
 
   // Chat History Engine State (vidyai_chat_sessions_v1)
   const [chatHistoryEngine, setChatHistoryEngine] = useState<VidyAIChatHistory | null>(null);
@@ -306,16 +308,6 @@ export default function Home() {
     }
 
     setNeedsStandardSelection(false);
-
-    // Play cinematic intro once per session if not yet seen
-    try {
-      const introSeen = sessionStorage.getItem('vidyai_intro_seen');
-      if (introSeen !== 'true') {
-        setShowIntro(true);
-      }
-    } catch {
-      // ignore storage errors
-    }
   };
 
   const handleSignOut = async () => {
@@ -331,17 +323,66 @@ export default function Home() {
     setAuthUser(null);
     setStudentName('');
     setNeedsStandardSelection(false);
-    setShowIntro(false);
   };
 
-  const handleIntroFinish = () => {
-    setShowIntro(false);
-    try {
-      sessionStorage.setItem('vidyai_intro_seen', 'true');
-    } catch {
-      // ignore storage errors
+  // Smooth branded boot loading sequence (waits for auth check to settle without resetting progress)
+  const bootStartRef = useRef<number | null>(null);
+  const authLoadingRef = useRef<boolean>(authLoading);
+  useEffect(() => {
+    authLoadingRef.current = authLoading;
+  }, [authLoading]);
+
+  useEffect(() => {
+    if (bootDone) return;
+    if (bootStartRef.current === null) {
+      bootStartRef.current = Date.now();
     }
-  };
+    const minDuration = 1200;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    let finished = false;
+
+    const interval = setInterval(() => {
+      if (finished) return;
+      const elapsed = Date.now() - (bootStartRef.current ?? Date.now());
+      const ratio = Math.min(1, elapsed / minDuration);
+      const stillLoadingAuth = authLoadingRef.current;
+      const target = stillLoadingAuth
+        ? Math.min(82, Math.round(12 + ratio * 70))
+        : Math.round(12 + ratio * 88);
+
+      setLoaderProgress((prev) => Math.max(prev, target));
+
+      if (target < 40) {
+        setLoaderMessage('Starting VidyAI...');
+      } else if (target < 75) {
+        setLoaderMessage('Loading GSEB syllabus (Std 1–12)...');
+      } else if (stillLoadingAuth) {
+        setLoaderMessage('Checking your saved profile...');
+      } else if (target < 99) {
+        setLoaderMessage('Preparing your classroom...');
+      } else {
+        setLoaderMessage('Ready!');
+      }
+
+      if (!stillLoadingAuth && elapsed >= minDuration) {
+        finished = true;
+        clearInterval(interval);
+        setLoaderProgress(100);
+        setLoaderMessage('Ready!');
+        timers.push(
+          setTimeout(() => {
+            setLoaderExiting(true);
+            timers.push(setTimeout(() => setBootDone(true), 320));
+          }, 150)
+        );
+      }
+    }, 60);
+
+    return () => {
+      clearInterval(interval);
+      timers.forEach(clearTimeout);
+    };
+  }, [bootDone]);
 
   // Synchronize subjects when standard changes
   useEffect(() => {
@@ -461,28 +502,44 @@ export default function Home() {
   // Route / State Guard 1: Checking saved session / Firebase auth state
   if (authLoading) {
     return (
-      <div className="h-screen h-[100dvh] w-full flex flex-col items-center justify-center bg-[#FAF9F5] text-[#1F1E1D] gap-4">
-        <VidyAILogo size="lg" animated={true} />
-        <p className="text-xs font-semibold text-[#6B6862]">Loading your VidyAI profile...</p>
-      </div>
+      <LoadingScreen
+        message={loaderMessage}
+        progress={loaderProgress}
+      />
     );
   }
 
+  const loadingOverlay = !bootDone ? (
+    <LoadingScreen
+      message={loaderMessage}
+      progress={loaderProgress}
+      isExiting={loaderExiting}
+    />
+  ) : null;
+
   // Route / State Guard 2: Block Standard Selection & Dashboard until signed in
   if (!authUser) {
-    return <AuthScreen onAuthSuccess={handleAuthSuccess} />;
+    return (
+      <>
+        <AuthScreen onAuthSuccess={handleAuthSuccess} />
+        {loadingOverlay}
+      </>
+    );
   }
 
   // Route / State Guard 3: Unified Standard Selection screen (with Back button when switching mid-session)
   if (needsStandardSelection) {
     return (
-      <StandardSelectionScreen
-        user={authUser}
-        currentGrade={grade}
-        onSelectStandard={handleStandardScreenComplete}
-        onSignOut={handleSignOut}
-        onCancel={authUser.selectedStandard ? () => setNeedsStandardSelection(false) : undefined}
-      />
+      <>
+        <StandardSelectionScreen
+          user={authUser}
+          currentGrade={grade}
+          onSelectStandard={handleStandardScreenComplete}
+          onSignOut={handleSignOut}
+          onCancel={authUser.selectedStandard ? () => setNeedsStandardSelection(false) : undefined}
+        />
+        {loadingOverlay}
+      </>
     );
   }
 
@@ -504,31 +561,17 @@ export default function Home() {
         } transition-all duration-300 ease-in-out bg-[#F3F1EC] border-r border-[#E5E3DC] flex flex-col justify-between overflow-hidden fixed md:relative inset-y-0 left-0 z-50 md:z-30 flex-shrink-0 select-none shadow-xl md:shadow-none`}
       >
         <div className="w-68 flex flex-col h-full">
-          {/* Sidebar Top: Branding, Single Intro Trigger & Collapse */}
+          {/* Sidebar Top: Branding & Collapse */}
           <div className="px-4 py-3 border-b border-[#E5E3DC] flex items-center justify-between">
             <VidyAILogo size="sm" showText={true} />
 
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => {
-                  setShowIntro(true);
-                  closeMobileSidebar();
-                }}
-                className="px-2 py-1 rounded-lg text-[#6B6862] hover:text-[#C96442] hover:bg-[#EAE7DF] transition-colors flex items-center gap-1 text-[11px] font-semibold"
-                title="Replay VidyAI Intro"
-              >
-                <Play className="w-3 h-3 fill-[#C96442] text-[#C96442]" />
-                <span>Intro</span>
-              </button>
-
-              <button
-                onClick={() => setIsSidebarOpen(false)}
-                className="p-1.5 rounded-lg text-[#6B6862] hover:text-[#1F1E1D] hover:bg-[#EAE7DF] transition-colors"
-                title="Collapse sidebar"
-              >
-                <PanelLeftClose className="w-4 h-4" />
-              </button>
-            </div>
+            <button
+              onClick={() => setIsSidebarOpen(false)}
+              className="p-1.5 rounded-lg text-[#6B6862] hover:text-[#1F1E1D] hover:bg-[#EAE7DF] transition-colors"
+              title="Collapse sidebar"
+            >
+              <PanelLeftClose className="w-4 h-4" />
+            </button>
           </div>
 
           {/* Active Standard Indicator Card */}
@@ -918,10 +961,7 @@ export default function Home() {
         </footer>
       </div>
 
-      {/* 0. Cinematic Intro Splash Screen */}
-      {showIntro && (
-        <IntroVideoSplash onFinish={handleIntroFinish} />
-      )}
+      {loadingOverlay}
 
       {/* Study Tool Modals */}
       <DoubtPhotoUpload

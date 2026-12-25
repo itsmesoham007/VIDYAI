@@ -50,12 +50,21 @@
   to { transform: translateX(0); }
 }
 
+@keyframes loadingShimmer {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(260%); }
+}
+
 .animate-fadeIn {
   animation: fadeIn 0.18s ease-out forwards;
 }
 
 .animate-slideInLeft {
   animation: slideInLeft 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-loadingShimmer {
+  animation: loadingShimmer 1.3s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 /* Claude Prompt Textarea Glow */
