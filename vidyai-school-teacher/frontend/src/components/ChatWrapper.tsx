@@ -23,9 +23,20 @@ import {
   SlidersHorizontal,
   Bookmark,
   Calculator,
-  Camera
+  Camera,
+  Info
 } from 'lucide-react';
-import { ChatMessage, api, ModelInfo } from '@/lib/api';
+import {
+  ChatMessage,
+  ChatStreamMeta,
+  api,
+  GeminiModelId,
+  DEFAULT_GEMINI_MODEL,
+  MODEL_STORAGE_KEY,
+  isValidGeminiModel,
+  getModelLabel
+} from '@/lib/api';
+import { ModelSelector } from '@/components/ModelSelector';
 import { ChatSession } from '@/lib/chatHistory';
 import { GsebBooksModal } from '@/components/GsebBooksModal';
 import { FormulaDrawer } from '@/components/FormulaDrawer';
@@ -88,6 +99,8 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
   const [language, setLanguage] = useState<string>(initialLanguage);
   const [socraticMode, setSocraticMode] = useState<boolean>(initialSocratic);
   const [useStreaming, setUseStreaming] = useState<boolean>(true);
+  const [selectedModel, setSelectedModel] = useState<GeminiModelId>(DEFAULT_GEMINI_MODEL);
+  const [streamingMeta, setStreamingMeta] = useState<ChatStreamMeta | null>(null);
   const [isGsebModalOpen, setIsGsebModalOpen] = useState<boolean>(false);
   const [isFormulaDrawerOpen, setIsFormulaDrawerOpen] = useState<boolean>(false);
   const [isToolsMenuOpen, setIsToolsMenuOpen] = useState<boolean>(false);
@@ -111,6 +124,28 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
   const isAutoScrollEnabled = useRef<boolean>(true);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortControllerRef = useRef<boolean>(false);
+  const streamMetaRef = useRef<ChatStreamMeta | null>(null);
+
+  // Restore saved Gemini model from localStorage after mount (SSR-safe)
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(MODEL_STORAGE_KEY);
+      if (isValidGeminiModel(saved)) {
+        setSelectedModel(saved);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const handleModelChange = (nextModel: GeminiModelId) => {
+    setSelectedModel(nextModel);
+    try {
+      window.localStorage.setItem(MODEL_STORAGE_KEY, nextModel);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   // Canonical GSEB English Medium Subject Mapping per Standard (Std 1 to 12)
   const availableSubjects = getCanonicalSubjectsForGrade(grade);
@@ -333,6 +368,8 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
     setStreamingText('');
     setFollowups([]);
     setCitations([]);
+    setStreamingMeta(null);
+    streamMetaRef.current = null;
     abortControllerRef.current = false;
     isAutoScrollEnabled.current = true;
     setTimeout(() => {
@@ -351,6 +388,7 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
           student_name: studentName,
           language,
           socratic_mode: socraticMode,
+          model: selectedModel,
           board: 'GSEB',
           medium: 'English'
         },
@@ -360,13 +398,18 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
           setStreamingText(accumulated);
         },
         () => {
+          const meta = streamMetaRef.current;
           setIsLoading(false);
           const imgMatch = accumulated.match(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/);
           const assistantMsg: ChatMessage = {
             role: 'assistant',
             content: accumulated,
             image_url: imgMatch ? imgMatch[2] : undefined,
-            action_type: imgMatch ? 'generate_image' : undefined
+            action_type: imgMatch ? 'generate_image' : undefined,
+            model_used: meta?.model_used || selectedModel,
+            requested_model: meta?.requested_model || selectedModel,
+            fallback_used: Boolean(meta?.fallback_used),
+            fallback_reason: meta?.fallback_reason || undefined
           };
           setMessages(prev => {
             const last = prev[prev.length - 1];
@@ -376,10 +419,16 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
             return [...prev, assistantMsg];
           });
           setStreamingText('');
+          setStreamingMeta(null);
+          streamMetaRef.current = null;
           onSaveMessage?.('assistant', accumulated, {
             subject: activeSubject,
             image_url: assistantMsg.image_url,
-            action_type: assistantMsg.action_type
+            action_type: assistantMsg.action_type,
+            model_used: assistantMsg.model_used,
+            requested_model: assistantMsg.requested_model,
+            fallback_used: assistantMsg.fallback_used,
+            fallback_reason: assistantMsg.fallback_reason
           });
 
           // Auto voice playback if turned on
@@ -397,6 +446,7 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
               student_name: studentName,
               language,
               socratic_mode: socraticMode,
+              model: selectedModel,
               board: 'GSEB',
               medium: 'English'
             });
@@ -406,18 +456,28 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
               grade_tier: data.grade_tier,
               is_out_of_scope: data.is_out_of_scope,
               image_url: data.image_url,
-              action_type: data.action_type
+              action_type: data.action_type,
+              model_used: data.model_used || selectedModel,
+              requested_model: data.requested_model || selectedModel,
+              fallback_used: Boolean(data.fallback_used),
+              fallback_reason: data.fallback_reason || undefined
             };
             setMessages(prev => [...prev, assistantMsg]);
             setFollowups(data.suggested_followups || []);
             setCitations(data.citations || []);
             setIsLoading(false);
             setStreamingText('');
+            setStreamingMeta(null);
+            streamMetaRef.current = null;
             onSaveMessage?.('assistant', data.reply, {
               grade_tier: data.grade_tier,
               is_out_of_scope: data.is_out_of_scope,
               image_url: data.image_url,
-              action_type: data.action_type
+              action_type: data.action_type,
+              model_used: assistantMsg.model_used,
+              requested_model: assistantMsg.requested_model,
+              fallback_used: assistantMsg.fallback_used,
+              fallback_reason: assistantMsg.fallback_reason
             });
 
             if (autoVoice && data.reply) {
@@ -433,7 +493,13 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
             ]);
             setIsLoading(false);
             setStreamingText('');
+            setStreamingMeta(null);
+            streamMetaRef.current = null;
           }
+        },
+        (meta: ChatStreamMeta) => {
+          streamMetaRef.current = meta;
+          setStreamingMeta(meta);
         }
       );
     } else {
@@ -445,6 +511,7 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
           student_name: studentName,
           language,
           socratic_mode: socraticMode,
+          model: selectedModel,
           board: 'GSEB',
           medium: 'English'
         });
@@ -454,7 +521,11 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
           grade_tier: data.grade_tier,
           is_out_of_scope: data.is_out_of_scope,
           image_url: data.image_url,
-          action_type: data.action_type
+          action_type: data.action_type,
+          model_used: data.model_used || selectedModel,
+          requested_model: data.requested_model || selectedModel,
+          fallback_used: Boolean(data.fallback_used),
+          fallback_reason: data.fallback_reason || undefined
         };
         setMessages(prev => [...prev, assistantMsg]);
         setFollowups(data.suggested_followups || []);
@@ -463,7 +534,11 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
           grade_tier: data.grade_tier,
           is_out_of_scope: data.is_out_of_scope,
           image_url: data.image_url,
-          action_type: data.action_type
+          action_type: data.action_type,
+          model_used: assistantMsg.model_used,
+          requested_model: assistantMsg.requested_model,
+          fallback_used: assistantMsg.fallback_used,
+          fallback_reason: assistantMsg.fallback_reason
         });
 
         if (autoVoice && data.reply) {
@@ -793,10 +868,15 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
                       {isUser ? (
                         <span className="font-semibold text-[#1F1E1D]">You</span>
                       ) : (
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center flex-wrap gap-1.5">
                           <VidyAILogo size={18} />
                           <span className="font-semibold text-[#1F1E1D]">VidyAI Teacher</span>
                           <span className="text-[10px] text-[#949088]">• Std {grade} {subject}</span>
+                          {msg.model_used && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[#F3F1EC] border border-[#E5E3DC] text-[#6B6862] font-medium">
+                              {getModelLabel(msg.model_used)}
+                            </span>
+                          )}
                         </div>
                       )}
                     </div>
@@ -816,6 +896,19 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
                         latexAllowed={grade >= 6} 
                       />
                     </div>
+
+                    {/* Subtle fallback notice when a different model answered */}
+                    {!isUser && msg.fallback_used && msg.model_used && (
+                      <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200/80 text-[11px] text-amber-800 max-w-2xl">
+                        <Info className="w-3 h-3 text-amber-600 shrink-0" />
+                        <span>
+                          {msg.requested_model && msg.requested_model !== msg.model_used
+                            ? `Switched from ${getModelLabel(msg.requested_model)} to ${getModelLabel(msg.model_used)}`
+                            : `Answered using ${getModelLabel(msg.model_used)}`}
+                          {msg.fallback_reason ? ` (${msg.fallback_reason})` : ''}.
+                        </span>
+                      </div>
+                    )}
 
                     {/* Actions for Assistant Message */}
                     {!isUser && (
@@ -871,15 +964,31 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
               {/* Streaming Indicator */}
               {isLoading && streamingText && (
                 <div className="flex flex-col items-start space-y-1.5">
-                  <div className="flex items-center gap-1.5 px-1 text-xs text-[#6B6862]">
+                  <div className="flex items-center flex-wrap gap-1.5 px-1 text-xs text-[#6B6862]">
                     <VidyAILogo size={18} animated={true} />
                     <span className="font-semibold text-[#1F1E1D]">VidyAI Teacher</span>
                     <span className="text-[10px] text-[#949088]">• Thinking...</span>
+                    {(streamingMeta?.model_used || selectedModel) && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[#F3F1EC] border border-[#E5E3DC] text-[#6B6862] font-medium">
+                        {getModelLabel(streamingMeta?.model_used || selectedModel)}
+                      </span>
+                    )}
                   </div>
                   <div className="rounded-2xl rounded-tl-sm px-5 py-4 text-[14.5px] max-w-2xl bg-white text-[#1F1E1D] border border-[#E5E3DC] shadow-xs">
                     <MarkdownWithMath content={streamingText} latexAllowed={grade >= 6} />
                     <span className="inline-block w-2 h-4 bg-[#C96442] ml-1 animate-pulse align-middle" />
                   </div>
+                  {streamingMeta?.fallback_used && streamingMeta?.model_used && (
+                    <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200/80 text-[11px] text-amber-800 max-w-2xl">
+                      <Info className="w-3 h-3 text-amber-600 shrink-0" />
+                      <span>
+                        {streamingMeta.requested_model && streamingMeta.requested_model !== streamingMeta.model_used
+                          ? `Switched from ${getModelLabel(streamingMeta.requested_model)} to ${getModelLabel(streamingMeta.model_used)}`
+                          : `Answered using ${getModelLabel(streamingMeta.model_used)}`}
+                        {streamingMeta.fallback_reason ? ` (${streamingMeta.fallback_reason})` : ''}.
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -918,8 +1027,17 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
       </div>
 
       {/* Claude Prompt Bar (Pinned Cleanly at Bottom of Chat Viewport) */}
-      <div className="flex-shrink-0 bg-[#FAF9F5] border-t border-[#E5E3DC]/60 pt-2.5 pb-3 px-4 z-20">
+      <div className="flex-shrink-0 bg-[#FAF9F5] border-t border-[#E5E3DC]/60 pt-2 pb-3 px-4 z-20">
         <div className="max-w-3xl mx-auto">
+          {/* Compact Gemini Model Selector above the chat input box */}
+          <div className="flex items-center justify-between gap-2 mb-2 px-0.5">
+            <ModelSelector
+              value={selectedModel}
+              onChange={handleModelChange}
+              disabled={isLoading}
+            />
+          </div>
+
           <div className="rounded-2xl border border-[#E5E3DC] bg-white shadow-sm focus-within:border-[#C96442] focus-within:ring-2 focus-within:ring-[#C96442]/10 transition-all claude-prompt-box p-3">
             
             {/* Multi-line Auto-expanding Textarea */}

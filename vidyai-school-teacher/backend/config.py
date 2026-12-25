@@ -16,8 +16,19 @@ load_dotenv(override=True)
 
 # API Keys & Service Config
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-flash-lite-latest")
-GEMINI_FALLBACK_MODELS = ["gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash-preview"]
+DEFAULT_GEMINI_MODEL = "gemini-helium"
+ALLOWED_GEMINI_MODELS: List[str] = [
+    "gemini-helium",
+    "gemini-4-neon",
+    "gemini-4-carbon",
+    "gemini-3.5-flash-lite",
+]
+GEMINI_CHAT_FALLBACK_ORDER: List[str] = [
+    "gemini-helium",
+    "gemini-3.5-flash-lite",
+]
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
+GEMINI_FALLBACK_MODELS = ["gemini-helium", "gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemini-3-flash-preview"]
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "text-embedding-004")
 HOST = os.getenv("HOST", "0.0.0.0")
 PORT = int(os.getenv("PORT", "8000"))

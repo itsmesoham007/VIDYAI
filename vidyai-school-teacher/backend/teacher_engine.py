@@ -28,6 +28,9 @@ load_dotenv(override=True)
 from config import (
     GEMINI_API_KEY,
     GEMINI_MODEL,
+    DEFAULT_GEMINI_MODEL,
+    ALLOWED_GEMINI_MODELS,
+    GEMINI_CHAT_FALLBACK_ORDER,
     GEMINI_FALLBACK_MODELS,
     get_grade_tier,
     TIER_PRIMARY,
@@ -38,6 +41,42 @@ from config import (
     BOARD_NAME,
     BOARD_MEDIUM
 )
+
+
+def validate_chat_model(model: Optional[str]) -> str:
+    """Validates a chat model ID against ALLOWED_GEMINI_MODELS, defaulting to DEFAULT_GEMINI_MODEL."""
+    if isinstance(model, str):
+        cleaned = model.strip()
+        if cleaned in ALLOWED_GEMINI_MODELS:
+            return cleaned
+    return DEFAULT_GEMINI_MODEL
+
+
+def build_chat_model_chain(requested_model: str) -> List[str]:
+    """Builds the ordered fallback chain: selected model -> gemini-helium -> gemini-3.5-flash-lite."""
+    chain: List[str] = [requested_model]
+    for fb in GEMINI_CHAT_FALLBACK_ORDER:
+        if fb not in chain:
+            chain.append(fb)
+    return chain
+
+
+def classify_gemini_error(err: Exception) -> Tuple[bool, str]:
+    """Returns (should_fallback, short_reason) for a Gemini API exception."""
+    msg = str(err or "").lower()
+    if any(k in msg for k in ("401", "api_key_invalid", "invalid api key", "permission_denied", "403")):
+        return False, "authentication failed"
+    if any(k in msg for k in ("429", "resource_exhausted", "quota", "rate limit", "rate_limit", "too many requests")):
+        return True, "rate limit or quota exceeded"
+    if any(k in msg for k in ("503", "unavailable", "high demand", "overloaded", "502", "bad gateway")):
+        return True, "temporarily unavailable"
+    if any(k in msg for k in ("504", "deadline_exceeded", "timeout", "timed out")):
+        return True, "request timed out"
+    if any(k in msg for k in ("404", "not_found", "not found", "does not exist")):
+        return True, "model unavailable"
+    if any(k in msg for k in ("500", "internal")):
+        return True, "temporary server error"
+    return True, "temporarily unavailable"
 from models import (
     ChatMessage,
     ChatResponse,
@@ -263,7 +302,7 @@ class TeacherEngine:
         if env_model and "3.1-flash-lite" not in env_model and "2.5" not in env_model and "3.8" not in env_model:
             self.default_model = env_model
         else:
-            self.default_model = "gemini-flash-lite-latest"
+            self.default_model = DEFAULT_GEMINI_MODEL
         self.fallback_models = []
         for m in [self.default_model, *GEMINI_FALLBACK_MODELS]:
             if m and m not in self.fallback_models:
@@ -283,9 +322,9 @@ class TeacherEngine:
             if _GENAI_AVAILABLE is True:
                 self.client = genai.Client(
                     api_key=self.api_key,
-                    http_options=types.HttpOptions(timeout=12000)
+                    http_options=types.HttpOptions(timeout=20000)
                 )
-                print(f"[Engine] Official Google GenAI SDK client initialized with {self.default_model} (12s timeout).")
+                print(f"[Engine] Official Google GenAI SDK client initialized with {self.default_model} (20s timeout).")
             elif _GENAI_AVAILABLE == "legacy":
                 legacy_genai.configure(api_key=self.api_key)
                 self.client = legacy_genai.GenerativeModel(self.default_model)
@@ -442,6 +481,7 @@ class TeacherEngine:
         medium: str = "English"
     ) -> ChatResponse:
         last_user_query = messages[-1].content if messages else "Hello Teacher!"
+        requested_model = validate_chat_model(model)
 
         # Auto-align grade if query explicitly specifies a Standard (e.g. Standard 2, Std 7)
         std_match = re.search(r'\b(?:standard|std|class)\s*(\d{1,2})\b', last_user_query, re.I)
@@ -467,7 +507,9 @@ class TeacherEngine:
                 ],
                 citations=[],
                 grade_tier=tier,
-                model_used=self.default_model,
+                model_used=requested_model,
+                requested_model=requested_model,
+                fallback_used=False,
                 board=board,
                 medium=medium,
                 is_out_of_scope=True
@@ -491,7 +533,9 @@ class TeacherEngine:
                 suggested_followups=followups,
                 citations=["VidyAI Platform Architecture • Created and Developed by Soham Rajpurohit"],
                 grade_tier=tier,
-                model_used=self.default_model,
+                model_used=requested_model,
+                requested_model=requested_model,
+                fallback_used=False,
                 board=board,
                 medium=medium,
                 is_out_of_scope=False
@@ -512,7 +556,9 @@ class TeacherEngine:
                 suggested_followups=followups,
                 citations=[f"GSEB Standard {grade} {subject}: Educational Visual & Diagram Analysis"],
                 grade_tier=tier,
-                model_used=f"{self.default_model} (VidyAI Visual Generator)",
+                model_used=requested_model,
+                requested_model=requested_model,
+                fallback_used=False,
                 board=board,
                 medium=medium,
                 is_out_of_scope=False,
@@ -543,19 +589,15 @@ class TeacherEngine:
                 if rag_hits else [f"GSEB Standard {grade} {effective_subject}"]
             )
 
-        # 4. Attempt Google Gemini API with resilient fast fallback chain
-        models_to_try = []
-        if model and model != "vidyai-gseb-english-specialized-v1" and model.startswith("gemini-") and "3.5" not in model and "latest" not in model:
-            models_to_try.append(model)
-        for fb in self.fallback_models:
-            if fb not in models_to_try:
-                models_to_try.append(fb)
+        # 4. Attempt selected Gemini model directly, then fallback chain: gemini-helium -> gemini-3.5-flash-lite
+        models_to_try = build_chat_model_chain(requested_model)
 
         # Refresh API key if recently set in .env
         if not self.client and (os.getenv("GEMINI_API_KEY") or GEMINI_API_KEY):
             self._init_gemini_client()
 
         last_gemini_error = None
+        first_fallback_reason: Optional[str] = None
 
         if self.client:
             system_prompt = system_prompt_override or self._build_system_prompt(
@@ -667,19 +709,28 @@ class TeacherEngine:
 
                     if reply_text and reply_text.strip():
                         followups = self._generate_followups(grade, effective_subject, last_user_query, reply_text)
+                        fallback_used = target_model != requested_model
                         return ChatResponse(
                             reply=reply_text.strip(),
                             suggested_followups=followups,
                             citations=citations,
                             grade_tier=tier,
                             model_used=target_model,
+                            requested_model=requested_model,
+                            fallback_used=fallback_used,
+                            fallback_reason=first_fallback_reason if fallback_used else None,
                             board=board,
                             medium=medium,
                             is_out_of_scope=False
                         )
                 except Exception as e:
                     last_gemini_error = e
-                    print(f"[Engine] Gemini call failed on {target_model}: {e}")
+                    should_fallback, reason = classify_gemini_error(e)
+                    if target_model == requested_model and first_fallback_reason is None:
+                        first_fallback_reason = reason
+                    print(f"[Engine] Gemini call failed on {target_model} ({reason}): {e}")
+                    if not should_fallback:
+                        break
 
             if last_gemini_error:
                 print("[Engine] All Gemini model attempts failed. Full traceback:")
@@ -688,16 +739,16 @@ class TeacherEngine:
         # 5. Direct Factual Grounding (ZERO FAKE TEMPLATES)
         if is_math:
             reply, followups = self._synthesize_math_response(grade=grade, query=last_user_query, student_name=student_name)
-            model_tag = f"{self.default_model} (GSEB Math Solver)"
+            model_tag = f"{requested_model} (GSEB Math Solver)"
         elif is_image:
             reply, followups = self._synthesize_image_response(grade=grade, subject=effective_subject, query=last_user_query, student_name=student_name)
-            model_tag = f"{self.default_model} (GSEB Visual Generator)"
+            model_tag = f"{requested_model} (GSEB Visual Generator)"
         elif is_creative:
             reply, followups = self._synthesize_creative_response(grade=grade, subject=effective_subject, query=last_user_query, student_name=student_name)
-            model_tag = f"{self.default_model} (GSEB Creative Writer)"
+            model_tag = f"{requested_model} (GSEB Creative Writer)"
         elif is_greeting:
             reply, followups = self._synthesize_greeting_response(grade=grade, subject=effective_subject, student_name=student_name)
-            model_tag = f"{self.default_model} (GSEB Teacher Welcome)"
+            model_tag = f"{requested_model} (GSEB Teacher Welcome)"
         else:
             reply, followups = self._synthesize_grounded_textbook_response(
                 grade=grade,
@@ -707,7 +758,7 @@ class TeacherEngine:
                 socratic_mode=socratic_mode,
                 api_error=last_gemini_error
             )
-            model_tag = f"{self.default_model} (GSEB Textbook Grounded)"
+            model_tag = "GSEB Textbook Grounded"
 
         return ChatResponse(
             reply=reply,
@@ -715,6 +766,9 @@ class TeacherEngine:
             citations=citations,
             grade_tier=tier,
             model_used=model_tag,
+            requested_model=requested_model,
+            fallback_used=True,
+            fallback_reason=first_fallback_reason or "Gemini models temporarily unavailable",
             board=board,
             medium=medium,
             is_out_of_scope=False
@@ -734,8 +788,40 @@ class TeacherEngine:
         board: str = "GSEB",
         medium: str = "English"
     ):
-        """Yields streaming chunks from Gemini API or factual textbook stream."""
+        """Yields plain text chunks from Gemini API or factual textbook stream (backwards-compatible)."""
+        for event in self.generate_chat_reply_stream_with_meta(
+            messages=messages,
+            grade=grade,
+            subject=subject,
+            topic=topic,
+            student_name=student_name,
+            language=language,
+            socratic_mode=socratic_mode,
+            model=model,
+            system_prompt_override=system_prompt_override,
+            board=board,
+            medium=medium
+        ):
+            if event.get("type") == "chunk":
+                yield event["chunk"]
+
+    def generate_chat_reply_stream_with_meta(
+        self,
+        messages: List[ChatMessage],
+        grade: int,
+        subject: str,
+        topic: Optional[str] = None,
+        student_name: Optional[str] = None,
+        language: str = "en",
+        socratic_mode: bool = True,
+        model: Optional[str] = None,
+        system_prompt_override: Optional[str] = None,
+        board: str = "GSEB",
+        medium: str = "English"
+    ):
+        """Yields structured SSE events: {'type': 'meta', 'meta': {...}} and {'type': 'chunk', 'chunk': str}."""
         last_user_query = messages[-1].content if messages else "Hello Teacher!"
+        requested_model = validate_chat_model(model)
 
         # Auto-align grade if query explicitly specifies a Standard (e.g. Standard 2, Std 7)
         std_match = re.search(r'\b(?:standard|std|class)\s*(\d{1,2})\b', last_user_query, re.I)
@@ -750,8 +836,17 @@ class TeacherEngine:
         # Scope check
         is_allowed, scope_msg = check_school_curriculum_scope(last_user_query, grade, subject)
         if not is_allowed:
+            yield {
+                "type": "meta",
+                "meta": {
+                    "requested_model": requested_model,
+                    "model_used": requested_model,
+                    "fallback_used": False,
+                    "fallback_reason": None
+                }
+            }
             for word in scope_msg.split(" "):
-                yield word + " "
+                yield {"type": "chunk", "chunk": word + " "}
             return
 
         is_math = is_math_query(last_user_query)
@@ -761,6 +856,15 @@ class TeacherEngine:
         is_creator = is_creator_query(last_user_query)
 
         if is_creator:
+            yield {
+                "type": "meta",
+                "meta": {
+                    "requested_model": requested_model,
+                    "model_used": requested_model,
+                    "fallback_used": False,
+                    "fallback_reason": None
+                }
+            }
             full_response, _ = self._synthesize_creator_response(
                 grade=grade,
                 subject=subject,
@@ -768,11 +872,20 @@ class TeacherEngine:
             )
             words = full_response.split(" ")
             for i, w in enumerate(words):
-                yield w + (" " if i < len(words) - 1 else "")
+                yield {"type": "chunk", "chunk": w + (" " if i < len(words) - 1 else "")}
             return
 
         # Handle image generation immediately to prevent any model refusal
         if is_image:
+            yield {
+                "type": "meta",
+                "meta": {
+                    "requested_model": requested_model,
+                    "model_used": requested_model,
+                    "fallback_used": False,
+                    "fallback_reason": None
+                }
+            }
             full_response, _ = self._synthesize_image_response(
                 grade=grade,
                 subject=subject,
@@ -781,7 +894,7 @@ class TeacherEngine:
             )
             words = full_response.split(" ")
             for i, w in enumerate(words):
-                yield w + (" " if i < len(words) - 1 else "")
+                yield {"type": "chunk", "chunk": w + (" " if i < len(words) - 1 else "")}
             return
 
         if is_math:
@@ -797,14 +910,13 @@ class TeacherEngine:
             rag_hits = rag_pipeline.query(grade=grade, subject=effective_subject, query_text=f"{topic or ''} {last_user_query}")
             rag_context = "\n---\n".join([h["content"] for h in rag_hits])
 
-        models_to_try = []
-        if model and model != "vidyai-gseb-english-specialized-v1" and model.startswith("gemini-") and "3.5" not in model and "latest" not in model:
-            models_to_try.append(model)
-        for fb in self.fallback_models:
-            if fb not in models_to_try:
-                models_to_try.append(fb)
+        models_to_try = build_chat_model_chain(requested_model)
+        first_fallback_reason: Optional[str] = None
 
         stream_succeeded = False
+        if not self.client and (os.getenv("GEMINI_API_KEY") or GEMINI_API_KEY):
+            self._init_gemini_client()
+
         if self.client and _GENAI_AVAILABLE is True and hasattr(self.client, "models"):
             system_prompt = system_prompt_override or self._build_system_prompt(
                 grade=grade,
@@ -905,20 +1017,45 @@ class TeacherEngine:
                     )
                     for chunk in response_stream:
                         if hasattr(chunk, "text") and chunk.text:
+                            if not yielded_any:
+                                fallback_used = target_model != requested_model
+                                yield {
+                                    "type": "meta",
+                                    "meta": {
+                                        "requested_model": requested_model,
+                                        "model_used": target_model,
+                                        "fallback_used": fallback_used,
+                                        "fallback_reason": first_fallback_reason if fallback_used else None
+                                    }
+                                }
                             yielded_any = True
-                            yield chunk.text
+                            yield {"type": "chunk", "chunk": chunk.text}
                     if yielded_any:
                         stream_succeeded = True
                         return
                 except Exception as e:
-                    print(f"[Engine] Streaming attempt failed on {target_model}: {e}")
+                    should_fallback, reason = classify_gemini_error(e)
+                    if target_model == requested_model and first_fallback_reason is None:
+                        first_fallback_reason = reason
+                    print(f"[Engine] Streaming attempt failed on {target_model} ({reason}): {e}")
                     if yielded_any:
                         # Avoid appending a second response onto a partially streamed reply
                         stream_succeeded = True
                         return
+                    if not should_fallback:
+                        break
 
         # Fallback to math, creative, greeting, or textbook reply
         if not stream_succeeded:
+            yield {
+                "type": "meta",
+                "meta": {
+                    "requested_model": requested_model,
+                    "model_used": "GSEB Textbook Grounded",
+                    "fallback_used": True,
+                    "fallback_reason": first_fallback_reason or "Gemini models temporarily unavailable"
+                }
+            }
             if is_math:
                 full_response, _ = self._synthesize_math_response(grade=grade, query=last_user_query, student_name=student_name)
             elif is_image:
@@ -937,7 +1074,7 @@ class TeacherEngine:
                 )
             words = full_response.split(" ")
             for i, w in enumerate(words):
-                yield w + (" " if i < len(words) - 1 else "")
+                yield {"type": "chunk", "chunk": w + (" " if i < len(words) - 1 else "")}
 
     def _synthesize_math_response(self, grade: int, query: str, student_name: Optional[str] = None) -> Tuple[str, List[str]]:
         """

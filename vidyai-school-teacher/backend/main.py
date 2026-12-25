@@ -41,6 +41,8 @@ from config import (
     HOST,
     PORT,
     GEMINI_MODEL,
+    DEFAULT_GEMINI_MODEL,
+    ALLOWED_GEMINI_MODELS,
     get_grade_tier,
     get_subjects_for_grade,
     BOARD_NAME,
@@ -143,25 +145,42 @@ def health_check():
 @app.get("/api/models")
 def get_models():
     return {
-        "active_model": teacher_engine.default_model,
+        "active_model": DEFAULT_GEMINI_MODEL,
         "available_models": [
             {
-                "id": "vidyai-gseb-english-specialized-v1",
-                "name": "VidyAI GSEB English Medium Teacher (Std 1-12)",
-                "description": "Specialized GSEB model strictly grounded in Standards 1 to 12 Gujarat Board English Medium curriculum with KaTeX derivations, Socratic scaffolding, and Board marking rubrics.",
+                "id": "gemini-helium",
+                "name": "Helium",
+                "description": "Fast everyday help",
                 "is_default": True,
                 "supports_reasoning": True,
-                "is_specialized": True
+                "is_specialized": False
             },
             {
-                "id": "gemini-3.5-flash",
-                "name": "Google Gemini 3.5 Flash",
-                "description": "Google's ultra high-speed multimodal reasoning model for live chat, vision, quizzes, and homework hints.",
+                "id": "gemini-4-neon",
+                "name": "Neon",
+                "description": "Deeper explanations",
                 "is_default": False,
                 "supports_reasoning": True,
                 "is_specialized": False
+            },
+            {
+                "id": "gemini-4-carbon",
+                "name": "Carbon",
+                "description": "Hardest math & science",
+                "is_default": False,
+                "supports_reasoning": True,
+                "is_specialized": False
+            },
+            {
+                "id": "gemini-3.5-flash-lite",
+                "name": "Flash-Lite",
+                "description": "Instant & lightweight",
+                "is_default": False,
+                "supports_reasoning": False,
+                "is_specialized": False
             }
         ],
+        "allowed_models": ALLOWED_GEMINI_MODELS,
         "backend_status": "connected" if teacher_engine.client else "simulation",
         "board_supported": "GSEB (Standards 1 to 12 English Medium ONLY)"
     }
@@ -169,6 +188,11 @@ def get_models():
 @app.post("/api/chat", response_model=ChatResponse)
 def chat_endpoint(payload: ChatRequest):
     try:
+        requested_model = (
+            payload.model.strip()
+            if isinstance(payload.model, str) and payload.model.strip() in ALLOWED_GEMINI_MODELS
+            else DEFAULT_GEMINI_MODEL
+        )
         response = teacher_engine.generate_chat_reply(
             messages=payload.messages,
             grade=payload.grade,
@@ -177,7 +201,7 @@ def chat_endpoint(payload: ChatRequest):
             student_name=payload.student_name,
             language=payload.language,
             socratic_mode=payload.socratic_mode,
-            model=payload.model,
+            model=requested_model,
             system_prompt_override=payload.system_prompt,
             board="GSEB",
             medium="English"
@@ -188,11 +212,17 @@ def chat_endpoint(payload: ChatRequest):
 
 @app.post("/api/chat/stream")
 async def chat_stream_endpoint(payload: ChatRequest):
-    """Real-time token streaming wrapper for Gemini queries."""
+    """Real-time token streaming wrapper for Gemini queries with model fallback metadata."""
     try:
+        requested_model = (
+            payload.model.strip()
+            if isinstance(payload.model, str) and payload.model.strip() in ALLOWED_GEMINI_MODELS
+            else DEFAULT_GEMINI_MODEL
+        )
+
         async def event_generator():
             try:
-                for chunk in teacher_engine.generate_chat_reply_stream(
+                for event in teacher_engine.generate_chat_reply_stream_with_meta(
                     messages=payload.messages,
                     grade=payload.grade,
                     subject=payload.subject,
@@ -200,12 +230,15 @@ async def chat_stream_endpoint(payload: ChatRequest):
                     student_name=payload.student_name,
                     language=payload.language,
                     socratic_mode=payload.socratic_mode,
-                    model=payload.model,
+                    model=requested_model,
                     system_prompt_override=payload.system_prompt,
                     board="GSEB",
                     medium="English"
                 ):
-                    yield f"data: {json.dumps({'chunk': chunk})}\n\n"
+                    if event.get("type") == "meta":
+                        yield f"data: {json.dumps({'meta': event['meta']})}\n\n"
+                    elif event.get("type") == "chunk":
+                        yield f"data: {json.dumps({'chunk': event['chunk']})}\n\n"
                 yield "data: [DONE]\n\n"
             except Exception as stream_err:
                 yield f"data: {json.dumps({'error': str(stream_err)})}\n\n"
@@ -216,7 +249,7 @@ async def chat_stream_endpoint(payload: ChatRequest):
             headers={
                 "Cache-Control": "no-cache",
                 "Connection": "keep-alive",
-                "X-Model-Used": payload.model or teacher_engine.default_model
+                "X-Requested-Model": requested_model
             }
         )
     except Exception as e:

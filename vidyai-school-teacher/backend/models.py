@@ -1,5 +1,6 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import List, Optional, Dict, Any
+from config import ALLOWED_GEMINI_MODELS, DEFAULT_GEMINI_MODEL
 
 class ChatMessage(BaseModel):
     role: str = Field(..., description="'user', 'assistant', or 'system'")
@@ -14,18 +15,30 @@ class ChatRequest(BaseModel):
     topic: Optional[str] = Field(default="", description="Specific chapter or syllabus topic")
     language: str = Field(default="en", description="'en', 'hinglish', 'hi', 'gu'")
     socratic_mode: bool = Field(default=True, description="Whether to guide Socratically vs direct answer")
-    model: Optional[str] = Field(default="gemini-3.5-flash", description="Gemini model to query (defaults to gemini-3.5-flash)")
+    model: Optional[str] = Field(default=DEFAULT_GEMINI_MODEL, description="Gemini model ID (validated against allowlist)")
     system_prompt: Optional[str] = Field(default=None, description="Optional custom system prompt override")
     stream: Optional[bool] = Field(default=False, description="Enable token streaming")
     board: Optional[str] = Field(default="GSEB", description="Board: strictly GSEB")
     medium: Optional[str] = Field(default="English", description="Medium: strictly English")
+
+    @field_validator("model", mode="before")
+    @classmethod
+    def validate_model_allowlist(cls, v):
+        if isinstance(v, str):
+            cleaned = v.strip()
+            if cleaned in ALLOWED_GEMINI_MODELS:
+                return cleaned
+        return DEFAULT_GEMINI_MODEL
 
 class ChatResponse(BaseModel):
     reply: str
     suggested_followups: List[str] = Field(default_factory=list)
     citations: List[str] = Field(default_factory=list)
     grade_tier: str = Field(default="senior")
-    model_used: str = Field(default="gemini-3.5-flash")
+    model_used: str = Field(default=DEFAULT_GEMINI_MODEL)
+    requested_model: Optional[str] = Field(default=None)
+    fallback_used: bool = Field(default=False)
+    fallback_reason: Optional[str] = Field(default=None)
     board: str = Field(default="GSEB")
     medium: str = Field(default="English")
     is_out_of_scope: bool = Field(default=False)

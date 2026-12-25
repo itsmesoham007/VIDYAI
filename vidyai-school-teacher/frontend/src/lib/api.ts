@@ -16,6 +16,49 @@ export function getApiBase(): string {
   return BACKEND_BASE_URL;
 }
 
+export type GeminiModelId =
+  | 'gemini-helium'
+  | 'gemini-4-neon'
+  | 'gemini-4-carbon'
+  | 'gemini-3.5-flash-lite';
+
+export interface GeminiModelOption {
+  id: GeminiModelId;
+  label: string;
+  subtitle: string;
+  isDefault?: boolean;
+}
+
+export const DEFAULT_GEMINI_MODEL: GeminiModelId = 'gemini-helium';
+export const MODEL_STORAGE_KEY = 'vidyai_selected_model_v1';
+
+export const GEMINI_MODEL_OPTIONS: GeminiModelOption[] = [
+  { id: 'gemini-helium', label: 'Helium', subtitle: 'Fast everyday help', isDefault: true },
+  { id: 'gemini-4-neon', label: 'Neon', subtitle: 'Deeper explanations' },
+  { id: 'gemini-4-carbon', label: 'Carbon', subtitle: 'Hardest math & science' },
+  { id: 'gemini-3.5-flash-lite', label: 'Flash-Lite', subtitle: 'Instant & lightweight' },
+];
+
+export function isValidGeminiModel(value: unknown): value is GeminiModelId {
+  return (
+    typeof value === 'string' &&
+    GEMINI_MODEL_OPTIONS.some((opt) => opt.id === value)
+  );
+}
+
+export function getModelLabel(modelId?: string): string {
+  if (!modelId) return '';
+  const match = GEMINI_MODEL_OPTIONS.find((opt) => opt.id === modelId);
+  return match ? match.label : modelId;
+}
+
+export interface ChatStreamMeta {
+  requested_model?: string;
+  model_used?: string;
+  fallback_used?: boolean;
+  fallback_reason?: string | null;
+}
+
 export interface ChatMessage {
   role: 'user' | 'assistant' | 'system';
   content: string;
@@ -27,6 +70,10 @@ export interface ChatMessage {
   medium?: string;
   image_url?: string;
   action_type?: string;
+  model_used?: string;
+  requested_model?: string;
+  fallback_used?: boolean;
+  fallback_reason?: string | null;
 }
 
 export interface ChatResponse {
@@ -35,6 +82,9 @@ export interface ChatResponse {
   citations: string[];
   grade_tier: 'primary' | 'middle' | 'senior';
   model_used?: string;
+  requested_model?: string;
+  fallback_used?: boolean;
+  fallback_reason?: string | null;
   board?: string;
   medium?: string;
   is_out_of_scope?: boolean;
@@ -333,25 +383,15 @@ export const api = {
       return await res.json();
     } catch {
       return {
-        active_model: 'vidyai-gseb-english-specialized-v1',
-        available_models: [
-          {
-            id: 'vidyai-gseb-english-specialized-v1',
-            name: 'VidyAI GSEB English Medium Teacher (Std 1-12)',
-            description: 'GSEB English Medium syllabus alignment with KaTeX derivations and Socratic tutoring',
-            is_default: true,
-            supports_reasoning: true,
-            is_specialized: true
-          },
-          {
-            id: 'gemini-2.5-flash',
-            name: 'Google Gemini 2.5 Flash',
-            description: "High-speed multimodal AI engine for chat, photo doubts, and quizzes",
-            is_default: false,
-            supports_reasoning: true,
-            is_specialized: false
-          }
-        ],
+        active_model: DEFAULT_GEMINI_MODEL,
+        available_models: GEMINI_MODEL_OPTIONS.map((m) => ({
+          id: m.id,
+          name: m.label,
+          description: m.subtitle,
+          is_default: Boolean(m.isDefault),
+          supports_reasoning: m.id !== 'gemini-3.5-flash-lite',
+          is_specialized: false,
+        })),
         backend_status: 'connected'
       };
     }
@@ -364,7 +404,7 @@ export const api = {
     topic: string = '',
     language: string = 'en',
     socraticMode: boolean = true,
-    model: string = 'vidyai-gseb-english-specialized-v1',
+    model: string = DEFAULT_GEMINI_MODEL,
     systemPrompt?: string,
     board: string = 'GSEB',
     medium: string = 'English',
@@ -405,13 +445,14 @@ export const api = {
     topic: string = '',
     language: string = 'en',
     socraticMode: boolean = true,
-    model: string = 'vidyai-gseb-english-specialized-v1',
+    model: string = DEFAULT_GEMINI_MODEL,
     onChunk: (chunk: string) => void,
     onDone?: () => void,
     onError?: (err: any) => void,
     board: string = 'GSEB',
     medium: string = 'English',
-    studentName?: string
+    studentName?: string,
+    onMeta?: (meta: ChatStreamMeta) => void
   ): Promise<void> {
     try {
       const res = await fetch(`${getApiBase()}/api/chat/stream`, {
@@ -459,10 +500,19 @@ export const api = {
             }
             try {
               const parsed = JSON.parse(dataStr);
+              if (parsed.error) {
+                throw new Error(parsed.error);
+              }
+              if (parsed.meta && onMeta) {
+                onMeta(parsed.meta);
+              }
               if (parsed.chunk) {
                 onChunk(parsed.chunk);
               }
-            } catch {
+            } catch (parseErr: any) {
+              if (parseErr && parseErr.message && dataStr.includes('"error"')) {
+                throw parseErr;
+              }
               // chunk parse fallback
             }
           }
@@ -493,7 +543,8 @@ export const api = {
     },
     onChunk: (chunk: string) => void,
     onDone?: () => void,
-    onError?: (err: any) => void
+    onError?: (err: any) => void,
+    onMeta?: (meta: ChatStreamMeta) => void
   ): Promise<void> {
     return this.streamMessage(
       payload.messages,
@@ -502,13 +553,14 @@ export const api = {
       payload.topic || '',
       payload.language || 'en',
       payload.socratic_mode ?? true,
-      payload.model || 'vidyai-gseb-english-specialized-v1',
+      payload.model || DEFAULT_GEMINI_MODEL,
       onChunk,
       onDone,
       onError,
       payload.board || 'GSEB',
       payload.medium || 'English',
-      payload.student_name
+      payload.student_name,
+      onMeta
     );
   },
 
@@ -543,7 +595,7 @@ export const api = {
       payload.topic || '',
       payload.language || 'en',
       payload.socratic_mode ?? true,
-      payload.model || 'vidyai-gseb-english-specialized-v1',
+      payload.model || DEFAULT_GEMINI_MODEL,
       undefined,
       payload.board || 'GSEB',
       payload.medium || 'English',
