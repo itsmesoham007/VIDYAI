@@ -162,14 +162,24 @@ def get_models():
         "active_model_display_name": MODEL_DISPLAY_NAMES[DEFAULT_GEMINI_MODEL],
         "available_models": [
             {
-                "id": "gemini-helium",
-                "name": "VidyAI Nova",
-                "description": "Fast everyday study",
+                "id": "gemini-3.5-flash-lite",
+                "name": "VidyAI Spark",
+                "description": "Instant & lightweight",
                 "is_default": True,
-                "supports_reasoning": True,
+                "supports_reasoning": False,
                 "is_specialized": False,
                 "tier": "free",
                 "requires_pro": False
+            },
+            {
+                "id": "gemini-helium",
+                "name": "VidyAI Nova",
+                "description": "Fast everyday study",
+                "is_default": False,
+                "supports_reasoning": True,
+                "is_specialized": False,
+                "tier": "pro",
+                "requires_pro": True
             },
             {
                 "id": "gemini-4-neon",
@@ -190,16 +200,6 @@ def get_models():
                 "is_specialized": False,
                 "tier": "pro",
                 "requires_pro": True
-            },
-            {
-                "id": "gemini-3.5-flash-lite",
-                "name": "VidyAI Spark",
-                "description": "Instant & lightweight",
-                "is_default": False,
-                "supports_reasoning": False,
-                "is_specialized": False,
-                "tier": "free",
-                "requires_pro": False
             }
         ],
         "allowed_models": ALLOWED_GEMINI_MODELS,

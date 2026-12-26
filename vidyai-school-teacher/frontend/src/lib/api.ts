@@ -26,24 +26,25 @@ export interface GeminiModelOption {
   id: GeminiModelId;
   label: string;
   subtitle: string;
+  tier: 'free' | 'pro';
   isDefault?: boolean;
   requiresPro?: boolean;
 }
 
-export const DEFAULT_GEMINI_MODEL: GeminiModelId = 'gemini-helium';
+export const DEFAULT_GEMINI_MODEL: GeminiModelId = 'gemini-3.5-flash-lite';
 export const MODEL_STORAGE_KEY = 'vidyai_selected_model_v1';
 
 export const GEMINI_MODEL_OPTIONS: GeminiModelOption[] = [
-  { id: 'gemini-helium', label: 'VidyAI Nova', subtitle: 'Fast everyday study', isDefault: true, requiresPro: false },
-  { id: 'gemini-4-neon', label: 'VidyAI Pulse', subtitle: 'Deeper explanations', requiresPro: true },
-  { id: 'gemini-4-carbon', label: 'VidyAI Apex', subtitle: 'Hardest math & science', requiresPro: true },
-  { id: 'gemini-3.5-flash-lite', label: 'VidyAI Spark', subtitle: 'Instant & lightweight', requiresPro: false },
+  { id: 'gemini-3.5-flash-lite', label: 'VidyAI Spark', subtitle: 'Instant & lightweight', tier: 'free', isDefault: true, requiresPro: false },
+  { id: 'gemini-helium', label: 'VidyAI Nova', subtitle: 'Fast everyday study', tier: 'pro', requiresPro: true },
+  { id: 'gemini-4-neon', label: 'VidyAI Pulse', subtitle: 'Deeper explanations', tier: 'pro', requiresPro: true },
+  { id: 'gemini-4-carbon', label: 'VidyAI Apex', subtitle: 'Hardest math & science', tier: 'pro', requiresPro: true },
 ];
 
 export function isProGeminiModel(modelId?: string | null): boolean {
   if (!modelId) return false;
   const opt = GEMINI_MODEL_OPTIONS.find((m) => m.id === modelId);
-  return Boolean(opt?.requiresPro);
+  return Boolean(opt?.requiresPro || opt?.tier === 'pro');
 }
 
 export interface UserSubscription {
@@ -92,12 +93,12 @@ export function getModelLabel(modelId?: string, displayName?: string): string {
   if (displayName && displayName.trim() && !/^gemini-/i.test(displayName.trim())) {
     return displayName.trim();
   }
-  if (!modelId) return 'VidyAI Nova';
+  if (!modelId) return 'VidyAI Spark';
   const match = GEMINI_MODEL_OPTIONS.find((opt) => opt.id === modelId);
   if (match) return match.label;
   // Never leak raw Gemini model IDs into the UI
   if (/^gemini-/i.test(modelId.trim())) {
-    return 'VidyAI Nova';
+    return 'VidyAI Spark';
   }
   if (modelId.toLowerCase().includes('textbook')) return 'VidyAI Textbook Grounded';
   return modelId;
@@ -245,6 +246,8 @@ export interface ModelInfo {
   is_default: boolean;
   supports_reasoning: boolean;
   is_specialized?: boolean;
+  tier?: 'free' | 'pro';
+  requires_pro?: boolean;
 }
 
 export interface SocraticHintResponse {
@@ -396,8 +399,8 @@ const fallbackReply = (grade: number, subject: string, query: string, socratic: 
       suggested_followups: ['Count with fresh apples! 🍎', 'What is 5 + 5? ⭐', 'Tell me another math riddle! 🎈'],
       citations: [`GSEB Std ${grade} ${subject}: Math-Magic Curriculum`],
       grade_tier: 'primary',
-      model_used: 'gemini-helium',
-      model_display_name: 'VidyAI Nova',
+      model_used: 'gemini-3.5-flash-lite',
+      model_display_name: 'VidyAI Spark',
       board: 'GSEB',
       medium: 'English'
     };
@@ -407,8 +410,8 @@ const fallbackReply = (grade: number, subject: string, query: string, socratic: 
       suggested_followups: ['Explain Conduction vs Convection', 'Show a 2-mark GSEB Board definition', 'Give me a practice problem'],
       citations: [`GSEB Std ${grade} ${subject}: Science & Technology`],
       grade_tier: 'middle',
-      model_used: 'gemini-helium',
-      model_display_name: 'VidyAI Nova',
+      model_used: 'gemini-3.5-flash-lite',
+      model_display_name: 'VidyAI Spark',
       board: 'GSEB',
       medium: 'English'
     };
@@ -418,8 +421,8 @@ const fallbackReply = (grade: number, subject: string, query: string, socratic: 
       suggested_followups: ['Derive electric field using Gauss\'s Law', 'Solve with dielectric constant K', 'High-yield GSEB Board questions'],
       citations: [`GSEB Std ${grade} ${subject}: HSC Board Textbook`],
       grade_tier: 'senior',
-      model_used: 'gemini-helium',
-      model_display_name: 'VidyAI Nova',
+      model_used: 'gemini-3.5-flash-lite',
+      model_display_name: 'VidyAI Spark',
       board: 'GSEB',
       medium: 'English'
     };
@@ -451,6 +454,8 @@ export const api = {
           is_default: Boolean(m.isDefault),
           supports_reasoning: m.id !== 'gemini-3.5-flash-lite',
           is_specialized: false,
+          tier: m.tier,
+          requires_pro: Boolean(m.requiresPro || m.tier === 'pro'),
         })),
         backend_status: 'connected'
       };
@@ -842,9 +847,9 @@ export const api = {
       return await res.json();
     } catch {
       return {
-        model_id: 'vidyai-nova',
-        display_name: 'VidyAI Nova — GSEB English Medium Teacher (Std 1-12)',
-        base_model: 'VidyAI Nova',
+        model_id: 'vidyai-spark',
+        display_name: 'VidyAI Spark — GSEB English Medium Teacher (Std 1-12)',
+        base_model: 'VidyAI Spark',
         board: 'GSEB',
         medium: 'English'
       };

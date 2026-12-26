@@ -30,6 +30,7 @@ from config import (
     GEMINI_MODEL,
     DEFAULT_GEMINI_MODEL,
     ALLOWED_GEMINI_MODELS,
+    PRO_GEMINI_MODELS,
     MODEL_DISPLAY_NAMES,
     GEMINI_CHAT_FALLBACK_ORDER,
     GEMINI_FALLBACK_MODELS,
@@ -59,8 +60,8 @@ def get_model_display_name(model_id: Optional[str]) -> str:
         if "creative writer" in cleaned.lower():
             return "VidyAI Creative Writer"
         if "teacher welcome" in cleaned.lower():
-            return "VidyAI Nova"
-    return "VidyAI Nova"
+            return "VidyAI Spark"
+    return "VidyAI Spark"
 
 
 def validate_chat_model(model: Optional[str]) -> str:
@@ -73,11 +74,12 @@ def validate_chat_model(model: Optional[str]) -> str:
 
 
 def build_chat_model_chain(requested_model: str) -> List[str]:
-    """Builds the ordered fallback chain: selected model -> gemini-helium -> gemini-3.5-flash-lite."""
+    """Builds the ordered fallback chain; only Pro-entitled requests may fall back to Pro models."""
     chain: List[str] = [requested_model]
-    for fb in GEMINI_CHAT_FALLBACK_ORDER:
-        if fb not in chain:
-            chain.append(fb)
+    if requested_model in PRO_GEMINI_MODELS:
+        for fb in GEMINI_CHAT_FALLBACK_ORDER:
+            if fb not in chain:
+                chain.append(fb)
     return chain
 
 
@@ -615,7 +617,7 @@ class TeacherEngine:
                 if rag_hits else [f"GSEB Standard {grade} {effective_subject}"]
             )
 
-        # 4. Attempt selected Gemini model directly, then fallback chain: gemini-helium -> gemini-3.5-flash-lite
+        # 4. Attempt selected Gemini model directly (Pro requests may fall back to Nova -> Spark; Free uses Spark only)
         models_to_try = build_chat_model_chain(requested_model)
 
         # Refresh API key if recently set in .env
@@ -776,7 +778,7 @@ class TeacherEngine:
             model_tag = "VidyAI Creative Writer"
         elif is_greeting:
             reply, followups = self._synthesize_greeting_response(grade=grade, subject=effective_subject, student_name=student_name)
-            model_tag = "VidyAI Nova"
+            model_tag = "VidyAI Spark"
         else:
             reply, followups = self._synthesize_grounded_textbook_response(
                 grade=grade,

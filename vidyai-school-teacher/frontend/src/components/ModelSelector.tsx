@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { ChevronDown, Check, Sparkles, Brain, Atom, Zap, Lock, Crown } from 'lucide-react';
 import {
   GeminiModelId,
+  DEFAULT_GEMINI_MODEL,
   GEMINI_MODEL_OPTIONS,
   GeminiModelOption,
 } from '@/lib/api';
@@ -40,7 +41,9 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
 
   const activeOption: GeminiModelOption =
-    GEMINI_MODEL_OPTIONS.find((opt) => opt.id === value) || GEMINI_MODEL_OPTIONS[0];
+    GEMINI_MODEL_OPTIONS.find((opt) => opt.id === value) ||
+    GEMINI_MODEL_OPTIONS.find((opt) => opt.id === DEFAULT_GEMINI_MODEL) ||
+    GEMINI_MODEL_OPTIONS[0];
 
   useEffect(() => {
     if (!isOpen) return;

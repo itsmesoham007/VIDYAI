@@ -135,7 +135,7 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
   const abortControllerRef = useRef<boolean>(false);
   const streamMetaRef = useRef<ChatStreamMeta | null>(null);
 
-  // Restore saved VidyAI model from localStorage after mount; reset invalid values to VidyAI Nova
+  // Restore saved VidyAI model from localStorage after mount; reset invalid or locked values to VidyAI Spark
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(MODEL_STORAGE_KEY);
@@ -482,7 +482,7 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
               ...prev,
               {
                 role: 'assistant',
-                content: `🔒 **${error.message}** — Please upgrade to **VidyAI Pro** to use ${getModelLabel(requestModel)}. I switched your selector back to **VidyAI Nova**.`
+                content: `🔒 **${error.message}** — Please upgrade to **VidyAI Pro** to use ${getModelLabel(requestModel)}. I switched your selector back to **VidyAI Spark**.`
               }
             ]);
             onOpenUpgrade?.(getModelLabel(requestModel));

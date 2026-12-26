@@ -144,7 +144,7 @@ export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
       const options: Record<string, any> = {
         key: checkout.key_id,
         name: checkout.name || 'VidyAI Pro',
-        description: checkout.description || 'Unlock VidyAI Pulse & VidyAI Apex',
+        description: checkout.description || 'Unlock VidyAI Nova, Pulse & Apex',
         image: '/icon-192.png',
         prefill: {
           name: user.name || '',
@@ -176,7 +176,7 @@ export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
             });
             onSubscriptionUpdated(verified.subscription);
             setStatusMessage('');
-            setSuccessMessage('Welcome to VidyAI Pro! VidyAI Pulse and VidyAI Apex are now unlocked.');
+            setSuccessMessage('Welcome to VidyAI Pro! VidyAI Nova, Pulse, and Apex are now unlocked.');
           } catch (verifyErr: any) {
             setStatusMessage('');
             setErrorMessage(
@@ -242,10 +242,10 @@ export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
           </h2>
           <p className="text-xs sm:text-sm text-[#6B6862] mt-1 max-w-lg">
             {isPro
-              ? `Enjoy full access to VidyAI Pulse and VidyAI Apex${formattedExpiry ? ` until ${formattedExpiry}` : ''}.`
+              ? `Enjoy full access to VidyAI Nova, Pulse, and Apex${formattedExpiry ? ` until ${formattedExpiry}` : ''}.`
               : lockedModelName
-              ? `${lockedModelName} requires VidyAI Pro. Unlock deeper explanations and our strongest math & science tutor.`
-              : 'Unlock deeper GSEB board explanations and step-by-step mastery for the toughest math & science problems.'}
+              ? `${lockedModelName} requires VidyAI Pro. Unlock faster everyday study, deeper explanations, and our strongest math & science tutor.`
+              : 'Unlock VidyAI Nova, Pulse & Apex for faster everyday study, deeper GSEB board explanations, and step-by-step mastery.'}
           </p>
         </div>
 
@@ -270,10 +270,6 @@ export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
                   <li className="flex items-start gap-2">
                     <Zap className="w-3.5 h-3.5 text-[#C96442] shrink-0 mt-0.5" />
                     <span><strong>VidyAI Spark</strong> — Instant &amp; lightweight</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Sparkles className="w-3.5 h-3.5 text-[#C96442] shrink-0 mt-0.5" />
-                    <span><strong>VidyAI Nova</strong> — Fast everyday study</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
@@ -303,7 +299,11 @@ export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
                 <ul className="space-y-2.5 text-xs text-[#1F1E1D]">
                   <li className="flex items-start gap-2">
                     <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                    <span>Everything in Free (Spark &amp; Nova)</span>
+                    <span>Everything in Free (VidyAI Spark)</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Sparkles className="w-3.5 h-3.5 text-[#C96442] shrink-0 mt-0.5" />
+                    <span><strong>VidyAI Nova</strong> — Fast everyday study</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <Brain className="w-3.5 h-3.5 text-[#C96442] shrink-0 mt-0.5" />
@@ -340,7 +340,7 @@ export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
               onClick={onClose}
               className="w-full py-3 rounded-2xl bg-[#1F1E1D] hover:bg-[#33312F] text-white text-sm font-bold transition-colors"
             >
-              Start Using Pulse &amp; Apex
+              Start Using Nova, Pulse &amp; Apex
             </button>
           ) : user?.isGuest || !user ? (
             <div className="space-y-2.5">

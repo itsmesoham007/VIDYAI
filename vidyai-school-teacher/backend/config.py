@@ -16,7 +16,7 @@ load_dotenv(override=True)
 
 # API Keys & Service Config
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-DEFAULT_GEMINI_MODEL = "gemini-helium"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 ALLOWED_GEMINI_MODELS: List[str] = [
     "gemini-helium",
     "gemini-4-neon",
@@ -30,10 +30,10 @@ MODEL_DISPLAY_NAMES: Dict[str, str] = {
     "gemini-3.5-flash-lite": "VidyAI Spark",
 }
 FREE_GEMINI_MODELS: List[str] = [
-    "gemini-helium",
     "gemini-3.5-flash-lite",
 ]
 PRO_GEMINI_MODELS: List[str] = [
+    "gemini-helium",
     "gemini-4-neon",
     "gemini-4-carbon",
 ]
@@ -42,7 +42,7 @@ GEMINI_CHAT_FALLBACK_ORDER: List[str] = [
     "gemini-3.5-flash-lite",
 ]
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
-GEMINI_FALLBACK_MODELS = ["gemini-helium", "gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemini-3-flash-preview"]
+GEMINI_FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemini-3-flash-preview"]
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "text-embedding-004")
 
 # Firebase Auth Verification (public project ID used as JWT audience)

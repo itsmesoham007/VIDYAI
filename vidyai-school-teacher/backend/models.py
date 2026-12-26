@@ -36,7 +36,7 @@ class ChatResponse(BaseModel):
     citations: List[str] = Field(default_factory=list)
     grade_tier: str = Field(default="senior")
     model_used: str = Field(default=DEFAULT_GEMINI_MODEL)
-    model_display_name: str = Field(default="VidyAI Nova")
+    model_display_name: str = Field(default="VidyAI Spark")
     requested_model: Optional[str] = Field(default=None)
     requested_model_display_name: Optional[str] = Field(default=None)
     fallback_used: bool = Field(default=False)

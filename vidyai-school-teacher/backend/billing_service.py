@@ -158,7 +158,7 @@ def format_subscription_response(sub: Dict[str, Any]) -> Dict[str, Any]:
 
 def check_user_can_use_model(model_id: str, authorization_header: Optional[str]) -> Tuple[bool, Optional[Dict[str, str]]]:
     """
-    Enforces server-side Pro entitlement for VidyAI Pulse (gemini-4-neon) and VidyAI Apex (gemini-4-carbon).
+    Enforces server-side Pro entitlement for VidyAI Nova (gemini-helium), VidyAI Pulse (gemini-4-neon), and VidyAI Apex (gemini-4-carbon).
     Raises HTTP 403 with exact message if a non-Pro or unauthenticated caller requests a Pro model.
     """
     user = verify_firebase_bearer_token(authorization_header)
@@ -276,7 +276,7 @@ def create_pro_checkout(uid: str, email: str = "", name: str = "") -> Dict[str, 
                 "price_inr": VIDYAI_PRO_PRICE_INR,
                 "currency": "INR",
                 "name": "VidyAI Pro",
-                "description": "Unlock VidyAI Pulse & VidyAI Apex (Monthly)",
+                "description": "Unlock VidyAI Nova, Pulse & Apex (Monthly)",
             }
         except HTTPException:
             raise
@@ -317,7 +317,7 @@ def create_pro_checkout(uid: str, email: str = "", name: str = "") -> Dict[str, 
             "price_inr": VIDYAI_PRO_PRICE_INR,
             "currency": "INR",
             "name": "VidyAI Pro",
-            "description": "Unlock VidyAI Pulse & VidyAI Apex (30 Days)",
+            "description": "Unlock VidyAI Nova, Pulse & Apex (30 Days)",
         }
     except HTTPException:
         raise
