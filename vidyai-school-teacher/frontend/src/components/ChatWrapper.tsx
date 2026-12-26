@@ -14,7 +14,8 @@ import {
   PenTool, 
   ArrowUp,
   Bookmark,
-  Info
+  Info,
+  Palette
 } from 'lucide-react';
 import {
   ChatMessage,
@@ -60,6 +61,7 @@ interface ChatWrapperProps {
   onOpenFlashcards?: () => void;
   onOpenBooks?: () => void;
   onOpenHintBar?: () => void;
+  onOpenImageCreator?: () => void;
   onOpenGradeModal?: () => void;
   onSaveNote?: (title: string, content: string, subject: string) => void;
   isFormulaDrawerOpen?: boolean;
@@ -86,6 +88,7 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
   onOpenFlashcards,
   onOpenBooks,
   onOpenHintBar,
+  onOpenImageCreator,
   onOpenGradeModal,
   onSaveNote,
   isFormulaDrawerOpen: controlledFormulaDrawerOpen,
@@ -233,6 +236,14 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
       setStreamingText('');
     }
   }, [activeSession?.id]);
+
+  // Sync messages when an external tool (e.g. AI Image Creator modal) appends to the active chat
+  useEffect(() => {
+    if (activeSession && !isLoading) {
+      const nextMsgs = activeSession.messages || [];
+      setMessages((prev) => (nextMsgs.length > prev.length ? [...nextMsgs] : prev));
+    }
+  }, [activeSession?.messages?.length, activeSession, isLoading]);
 
 
   // Adjust subject when standard changes
@@ -997,6 +1008,17 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
                   >
                     <PenTool className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline text-[11px] font-medium">Whiteboard</span>
+                  </button>
+                )}
+                {onOpenImageCreator && (
+                  <button
+                    type="button"
+                    onClick={onOpenImageCreator}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[#6B6862] hover:text-[#C96442] hover:bg-[#FBF0EB] transition-colors"
+                    title="Create educational diagram or illustration with AI Image Creator"
+                  >
+                    <Palette className="w-3.5 h-3.5 text-[#C96442]" />
+                    <span className="hidden sm:inline text-[11px] font-medium">Image Creator</span>
                   </button>
                 )}
               </div>

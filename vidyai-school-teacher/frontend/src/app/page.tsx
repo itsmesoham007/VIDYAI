@@ -27,6 +27,7 @@ import {
   Layers,
   RotateCcw,
   LogOut,
+  Palette,
 } from 'lucide-react';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { AuthScreen } from '@/components/AuthScreen';
@@ -44,7 +45,8 @@ import { StudentDashboard } from '@/components/StudentDashboard';
 import { StudyNotebook } from '@/components/StudyNotebook';
 import { GsebPapersHub } from '@/components/GsebPapersHub';
 import { TestCenter } from '@/components/TestCenter';
-import { api, UserSubscription } from '@/lib/api';
+import { ImageCreator, ImageCreatorModal } from '@/components/ImageCreator';
+import { api, UserSubscription, GeneratedImageRecord } from '@/lib/api';
 import { getCanonicalSubjectsForGrade, resolveCanonicalSubject } from '@/lib/subjects';
 import {
   auth,
@@ -59,7 +61,7 @@ import {
   VidyaUserProfile
 } from '@/lib/firebase';
 
-export type PortalViewMode = 'chat' | 'books' | 'dashboard' | 'notebook' | 'papers' | 'test_center';
+export type PortalViewMode = 'chat' | 'books' | 'dashboard' | 'notebook' | 'papers' | 'test_center' | 'image_creator';
 
 export default function Home() {
   const [viewMode, setViewMode] = useState<PortalViewMode>('chat');
@@ -86,6 +88,7 @@ export default function Home() {
   const [isHintBarOpen, setIsHintBarOpen] = useState<boolean>(false);
   const [isWhiteboardOpen, setIsWhiteboardOpen] = useState<boolean>(false);
   const [isFlashcardsOpen, setIsFlashcardsOpen] = useState<boolean>(false);
+  const [isImageCreatorModalOpen, setIsImageCreatorModalOpen] = useState<boolean>(false);
   const [isFormulaDrawerOpen, setIsFormulaDrawerOpen] = useState<boolean>(false);
   const [isSidebarToolsOpen, setIsSidebarToolsOpen] = useState<boolean>(false);
   const [avatarError, setAvatarError] = useState<boolean>(false);
@@ -586,6 +589,33 @@ export default function Home() {
     }
   };
 
+  const handleSendImageToChat = (image: GeneratedImageRecord, insertIntoActiveChat: boolean) => {
+    const safeAlt = image.prompt.replace(/[\[\]]/g, '').trim() || 'Generated Illustration';
+    const messageContent = `Here is an illustration of ${image.prompt} I created for you:\n\n![${safeAlt}](${image.image_url})`;
+
+    if (chatHistoryEngine) {
+      if (!insertIntoActiveChat) {
+        chatHistoryEngine.startNewConversation(`Standard ${grade}`, subject);
+      }
+      const updatedSession = chatHistoryEngine.addMessage(
+        'assistant',
+        messageContent,
+        `Standard ${grade}`,
+        subject,
+        {
+          image_url: image.image_url,
+          action_type: 'image_creator',
+        }
+      );
+      setChatSessions([...chatHistoryEngine.sessions]);
+      setActiveSessionId(updatedSession.id);
+      setActiveSession({ ...updatedSession });
+    }
+    setChatInitialPrompt('');
+    setIsImageCreatorModalOpen(false);
+    setViewMode('chat');
+  };
+
   const closeMobileSidebar = () => {
     if (typeof window !== 'undefined' && window.innerWidth < 768) {
       setIsSidebarOpen(false);
@@ -773,6 +803,28 @@ export default function Home() {
               >
                 <Calculator className="w-3.5 h-3.5" />
                 <span>Formulas & Scratchpad</span>
+              </button>
+
+              {/* Image Creator Button */}
+              <button
+                type="button"
+                onClick={() => {
+                  if (viewMode === 'chat') {
+                    setIsImageCreatorModalOpen(true);
+                  } else {
+                    setViewMode('image_creator');
+                  }
+                  closeMobileSidebar();
+                }}
+                className={`w-full px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all flex items-center gap-1.5 ${
+                  viewMode === 'image_creator' || isImageCreatorModalOpen
+                    ? 'bg-[#C96442] border-[#C96442] text-white shadow-xs'
+                    : 'bg-[#FAF9F5] hover:bg-[#F3F1EC] border-[#E5E3DC] text-[#1F1E1D]'
+                }`}
+                title="Create educational diagrams & illustrations"
+              >
+                <Palette className="w-3.5 h-3.5" />
+                <span>🎨 Image Creator</span>
               </button>
 
               {/* Expandable Tools Dropdown */}
@@ -1161,6 +1213,20 @@ export default function Home() {
             <Award className="w-3.5 h-3.5" />
             <span>Tests</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setViewMode('image_creator')}
+            className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              viewMode === 'image_creator'
+                ? 'bg-[#C96442] text-white shadow-2xs'
+                : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] border border-[#E5E3DC]'
+            }`}
+            title="AI Image Creator — Generate educational diagrams & illustrations"
+          >
+            <Palette className="w-3.5 h-3.5" />
+            <span>Image Creator</span>
+          </button>
         </header>
 
         {/* Content Switcher */}
@@ -1179,6 +1245,7 @@ export default function Home() {
             onSubjectChange={setSubject}
             onOpenDoubtUpload={() => setIsDoubtOpen(true)}
             onOpenHintBar={() => setIsHintBarOpen(true)}
+            onOpenImageCreator={() => setIsImageCreatorModalOpen(true)}
             onOpenWhiteboard={() => setIsWhiteboardOpen(true)}
             onOpenFlashcards={() => setIsFlashcardsOpen(true)}
             onOpenBooks={() => setViewMode('books')}
@@ -1245,6 +1312,20 @@ export default function Home() {
           />
         )}
 
+        {viewMode === 'image_creator' && (
+          <ImageCreator
+            grade={grade}
+            subject={subject}
+            user={authUser}
+            isPro={isPro}
+            mode="page"
+            onSaveToNotebook={handleSaveToNotebook}
+            onSendToChat={handleSendImageToChat}
+            onOpenUpgrade={handleOpenUpgrade}
+            onRequireSignIn={handleSignOut}
+          />
+        )}
+
         {/* 3. Persistent Global Bottom Bar */}
         <footer className="flex-shrink-0 bg-[#F3F1EC] border-t border-[#E5E3DC] px-3 sm:px-5 py-2 flex items-center justify-between text-[11px] text-[#6B6862] z-30 select-none shadow-2xs">
           {/* Left: Server Status */}
@@ -1308,6 +1389,19 @@ export default function Home() {
         onClose={() => setIsFlashcardsOpen(false)}
         grade={grade}
         subject={subject}
+      />
+
+      <ImageCreatorModal
+        isOpen={isImageCreatorModalOpen}
+        onClose={() => setIsImageCreatorModalOpen(false)}
+        grade={grade}
+        subject={subject}
+        user={authUser}
+        isPro={isPro}
+        onSaveToNotebook={handleSaveToNotebook}
+        onSendToChat={handleSendImageToChat}
+        onOpenUpgrade={handleOpenUpgrade}
+        onRequireSignIn={handleSignOut}
       />
 
       <UpgradeProModal

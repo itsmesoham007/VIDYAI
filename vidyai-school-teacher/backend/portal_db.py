@@ -143,6 +143,21 @@ def init_portal_db():
         payload_json TEXT DEFAULT '{}',
         created_at TEXT
     );
+
+    CREATE TABLE IF NOT EXISTS generated_images (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        prompt TEXT NOT NULL,
+        enhanced_prompt TEXT DEFAULT '',
+        style TEXT DEFAULT 'textbook-illustration',
+        aspect_ratio TEXT DEFAULT '4:3',
+        image_url TEXT NOT NULL,
+        model_used TEXT DEFAULT 'imagen-3.0-generate-002',
+        created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_generated_images_user_created
+        ON generated_images(user_id, created_at DESC);
     """)
 
     conn.commit()
@@ -1050,4 +1065,107 @@ def record_billing_event(
         return False
     finally:
         conn.close()
+
+
+# ==========================================
+# AI Image Creator Persistence Helpers
+# ==========================================
+
+def save_generated_image(
+    user_id: str,
+    prompt: str,
+    style: str,
+    aspect_ratio: str,
+    image_url: str,
+    enhanced_prompt: str = "",
+    model_used: str = "imagen-3.0-generate-002",
+) -> Dict[str, Any]:
+    """Saves a generated image record linked to the authenticated Firebase user ID."""
+    import uuid
+    img_id = f"img_{uuid.uuid4().hex[:14]}"
+    now_iso = _utc_now_iso()
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        INSERT INTO generated_images
+            (id, user_id, prompt, enhanced_prompt, style, aspect_ratio, image_url, model_used, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        img_id,
+        user_id.strip(),
+        prompt.strip(),
+        (enhanced_prompt or "").strip(),
+        (style or "textbook-illustration").strip(),
+        (aspect_ratio or "4:3").strip(),
+        image_url.strip(),
+        (model_used or "imagen-3.0-generate-002").strip(),
+        now_iso,
+    ))
+    conn.commit()
+    conn.close()
+    return {
+        "id": img_id,
+        "user_id": user_id.strip(),
+        "prompt": prompt.strip(),
+        "enhanced_prompt": (enhanced_prompt or "").strip(),
+        "style": (style or "textbook-illustration").strip(),
+        "aspect_ratio": (aspect_ratio or "4:3").strip(),
+        "image_url": image_url.strip(),
+        "model_used": (model_used or "imagen-3.0-generate-002").strip(),
+        "created_at": now_iso,
+    }
+
+
+def get_user_generated_images(user_id: str, limit: int = 24) -> List[Dict[str, Any]]:
+    """Returns the user's previously generated images ordered newest first."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT id, user_id, prompt, style, aspect_ratio, image_url, model_used, created_at
+        FROM generated_images
+        WHERE user_id = ?
+        ORDER BY created_at DESC
+        LIMIT ?
+    """, (user_id.strip(), int(limit)))
+    rows = cursor.fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def count_user_generated_images_today(user_id: str) -> int:
+    """Counts how many images the user generated on the current UTC date."""
+    today_prefix = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT COUNT(*) AS cnt
+        FROM generated_images
+        WHERE user_id = ? AND created_at LIKE ?
+    """, (user_id.strip(), f"{today_prefix}%"))
+    row = cursor.fetchone()
+    conn.close()
+    return int(row["cnt"]) if row else 0
+
+
+def delete_user_generated_image(user_id: str, image_id: str) -> Optional[Dict[str, Any]]:
+    """Deletes a generated image record if owned by user_id, returning the deleted row."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT id, user_id, prompt, style, aspect_ratio, image_url, model_used, created_at
+        FROM generated_images
+        WHERE id = ? AND user_id = ?
+    """, (image_id.strip(), user_id.strip()))
+    row = cursor.fetchone()
+    if not row:
+        conn.close()
+        return None
+    cursor.execute(
+        "DELETE FROM generated_images WHERE id = ? AND user_id = ?",
+        (image_id.strip(), user_id.strip()),
+    )
+    conn.commit()
+    conn.close()
+    return dict(row)
+
 

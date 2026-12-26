@@ -1,5 +1,5 @@
 // VidyAI Service Worker for PWA / TWA (Play Store Packaging)
-const CACHE_NAME = 'vidyai-pwa-v5';
+const CACHE_NAME = 'vidyai-pwa-v6';
 
 const PRECACHE_ASSETS = [
   '/',

@@ -34,8 +34,10 @@ import requests
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Request, BackgroundTasks, Query
 from fastapi.responses import StreamingResponse, PlainTextResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from typing import Optional
 import exercise_engine
+from api.image_creator import router as image_creator_router, STATIC_DIR as IMAGE_STATIC_DIR
 
 from config import (
     HOST,
@@ -130,6 +132,14 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Mount generated educational images static directory
+IMAGE_STATIC_DIR.mkdir(parents=True, exist_ok=True)
+(IMAGE_STATIC_DIR / "generated_images").mkdir(parents=True, exist_ok=True)
+app.mount("/static", StaticFiles(directory=str(IMAGE_STATIC_DIR)), name="static")
+
+# Mount AI Image Creator router
+app.include_router(image_creator_router)
 
 @app.get("/")
 def root():
