@@ -18,11 +18,19 @@ import {
   Crown,
   Heart,
   Code2,
+  Lightbulb,
+  Calculator,
+  SlidersHorizontal,
+  ChevronDown,
+  Camera,
+  PenTool,
+  Layers,
+  RotateCcw,
+  LogOut,
 } from 'lucide-react';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { AuthScreen } from '@/components/AuthScreen';
 import { StandardSelectionScreen } from '@/components/StandardSelectionScreen';
-import { UserProfileBadge } from '@/components/UserProfileBadge';
 import { UpgradeProModal } from '@/components/UpgradeProModal';
 import { FlashcardsModal } from '@/components/FlashcardsModal';
 import { DoubtPhotoUpload } from '@/components/DoubtPhotoUpload';
@@ -78,6 +86,9 @@ export default function Home() {
   const [isHintBarOpen, setIsHintBarOpen] = useState<boolean>(false);
   const [isWhiteboardOpen, setIsWhiteboardOpen] = useState<boolean>(false);
   const [isFlashcardsOpen, setIsFlashcardsOpen] = useState<boolean>(false);
+  const [isFormulaDrawerOpen, setIsFormulaDrawerOpen] = useState<boolean>(false);
+  const [isSidebarToolsOpen, setIsSidebarToolsOpen] = useState<boolean>(false);
+  const [avatarError, setAvatarError] = useState<boolean>(false);
   const [chatInitialPrompt, setChatInitialPrompt] = useState<string>('');
   const [loaderProgress, setLoaderProgress] = useState<number>(12);
   const [loaderMessage, setLoaderMessage] = useState<string>('Starting VidyAI...');
@@ -511,6 +522,18 @@ export default function Home() {
     setSubject(resolveCanonicalSubject(selectedGrade, selectedSubject));
   };
 
+  const handleSidebarSubjectChange = (newSubj: string) => {
+    if (newSubj === subject) return;
+    setSubject(newSubj);
+    if (activeSession && activeSession.messages && activeSession.messages.length > 0) {
+      handleStartNewConversation(newSubj, grade);
+    }
+  };
+
+  useEffect(() => {
+    setAvatarError(false);
+  }, [authUser?.photoURL]);
+
   // High-yield topic shortcuts per grade tier
   const getRecentTopics = () => {
     if (grade <= 5) {
@@ -627,10 +650,10 @@ export default function Home() {
       {/* 1. Claude-Style Minimalist Sidebar (Conversations, Active Standard, Profile) */}
       <aside
         className={`${
-          isSidebarOpen ? 'w-68 translate-x-0' : 'w-0 -translate-x-full md:translate-x-0'
+          isSidebarOpen ? 'w-[280px] max-w-[85vw] translate-x-0' : 'w-0 -translate-x-full md:translate-x-0'
         } transition-all duration-300 ease-in-out bg-[#F3F1EC] border-r border-[#E5E3DC] flex flex-col justify-between overflow-hidden fixed md:relative inset-y-0 left-0 z-50 md:z-30 flex-shrink-0 select-none shadow-xl md:shadow-none`}
       >
-        <div className="w-68 flex flex-col h-full">
+        <div className="w-[280px] max-w-[85vw] flex flex-col h-full">
           {/* Sidebar Top: Branding & Collapse */}
           <div className="px-4 py-3 border-b border-[#E5E3DC] flex items-center justify-between">
             <VidyAILogo size="sm" showText={true} />
@@ -642,29 +665,6 @@ export default function Home() {
             >
               <PanelLeftClose className="w-4 h-4" />
             </button>
-          </div>
-
-          {/* Active Standard Indicator Card */}
-          <div className="px-3 pt-3">
-            <div className="p-3 rounded-2xl bg-white border border-[#E5E3DC] shadow-2xs flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
-                  <span className="text-xs font-bold text-[#1F1E1D]">Standard {grade}</span>
-                </div>
-                <p className="text-[11px] text-[#6B6862] font-medium mt-0.5 truncate">{subject}</p>
-              </div>
-
-              <button
-                onClick={() => {
-                  setNeedsStandardSelection(true);
-                  closeMobileSidebar();
-                }}
-                className="px-2.5 py-1 rounded-xl bg-[#F3F1EC] hover:bg-[#EAE7DF] text-[#C96442] text-xs font-bold transition-all flex-shrink-0"
-              >
-                Switch
-              </button>
-            </div>
           </div>
 
           {/* Start New Conversation Button */}
@@ -681,8 +681,199 @@ export default function Home() {
             </button>
           </div>
 
-          {/* Middle Scrollable Section: Recent Chats & Topic Shortcuts */}
-          <div className="flex-1 overflow-y-auto px-3 py-1 space-y-4">
+          {/* Middle Scrollable Section: Chat Settings, Recent Chats & Topic Shortcuts */}
+          <div className="flex-1 min-h-0 overflow-y-auto px-3 py-1 space-y-4">
+            {/* Chat Settings Section */}
+            <div className="p-2.5 rounded-2xl bg-white border border-[#E5E3DC] shadow-2xs space-y-2">
+              <div className="flex items-center justify-between px-0.5">
+                <span className="text-[10px] font-bold text-[#949088] uppercase tracking-wider">
+                  Chat Settings
+                </span>
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" title="Active Session" />
+              </div>
+
+              {/* Standard & Subject Selectors */}
+              <div className="grid grid-cols-5 gap-1.5">
+                <div className="relative col-span-2">
+                  <GraduationCap className="w-3 h-3 text-[#C96442] absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <select
+                    aria-label="Standard"
+                    value={grade}
+                    onChange={(e) => handleSelectGrade(Number(e.target.value))}
+                    className="w-full appearance-none pl-6 pr-5 py-1.5 rounded-xl bg-[#F3F1EC] hover:bg-[#EAE7DF] border border-[#E5E3DC] text-[11px] font-bold text-[#1F1E1D] cursor-pointer focus:outline-none focus:border-[#C96442]"
+                    title="Switch GSEB Standard"
+                  >
+                    {Array.from({ length: 12 }, (_, idx) => idx + 1).map((std) => (
+                      <option key={std} value={std}>
+                        Std {std}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="w-3 h-3 text-[#949088] absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
+
+                <div className="relative col-span-3">
+                  <select
+                    aria-label="Subject"
+                    value={subject}
+                    onChange={(e) => handleSidebarSubjectChange(e.target.value)}
+                    className="w-full appearance-none pl-2.5 pr-5 py-1.5 rounded-xl bg-[#F3F1EC] hover:bg-[#EAE7DF] border border-[#E5E3DC] text-[11px] font-bold text-[#1F1E1D] cursor-pointer focus:outline-none focus:border-[#C96442] truncate"
+                    title="Select Subject"
+                  >
+                    {availableSubjects.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="w-3 h-3 text-[#949088] absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
+              </div>
+
+              {/* Socratic Toggle */}
+              <button
+                type="button"
+                onClick={() => setSocraticMode((prev) => !prev)}
+                className={`w-full px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition-all flex items-center justify-between gap-1.5 ${
+                  socraticMode
+                    ? 'bg-[#C96442]/10 border-[#C96442]/30 text-[#C96442]'
+                    : 'bg-[#FAF9F5] border-[#E5E3DC] text-[#6B6862] hover:bg-[#F3F1EC]'
+                }`}
+                title="Toggle guided Socratic hints vs direct answers"
+              >
+                <span className="flex items-center gap-1.5">
+                  <Lightbulb className="w-3.5 h-3.5" />
+                  <span>Socratic: {socraticMode ? 'ON' : 'OFF'}</span>
+                </span>
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    socraticMode ? 'bg-[#C96442]' : 'bg-[#C7C3BA]'
+                  }`}
+                />
+              </button>
+
+              {/* Formulas & Scratchpad */}
+              <button
+                type="button"
+                onClick={() => {
+                  if (viewMode !== 'chat') {
+                    setViewMode('chat');
+                    setIsFormulaDrawerOpen(true);
+                  } else {
+                    setIsFormulaDrawerOpen((prev) => !prev);
+                  }
+                  closeMobileSidebar();
+                }}
+                className={`w-full px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all flex items-center gap-1.5 ${
+                  isFormulaDrawerOpen && viewMode === 'chat'
+                    ? 'bg-[#C96442] border-[#C96442] text-white shadow-xs'
+                    : 'bg-[#FAF9F5] hover:bg-[#F3F1EC] border-[#E5E3DC] text-[#1F1E1D]'
+                }`}
+                title="Open Formulas, Scratchpad & Board Tips"
+              >
+                <Calculator className="w-3.5 h-3.5" />
+                <span>Formulas & Scratchpad</span>
+              </button>
+
+              {/* Expandable Tools Dropdown */}
+              <div className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => setIsSidebarToolsOpen((prev) => !prev)}
+                  className="w-full px-2.5 py-1.5 rounded-xl bg-[#FAF9F5] hover:bg-[#F3F1EC] border border-[#E5E3DC] text-[#1F1E1D] text-[11px] font-bold flex items-center justify-between transition-colors"
+                  title="Open Study Tools"
+                  aria-expanded={isSidebarToolsOpen}
+                >
+                  <span className="flex items-center gap-1.5">
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-[#C96442]" />
+                    <span>Tools</span>
+                  </span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-[#949088] transition-transform duration-200 ${
+                      isSidebarToolsOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {isSidebarToolsOpen && (
+                  <div className="p-1 rounded-xl bg-[#FAF9F5] border border-[#E5E3DC] space-y-0.5 animate-fadeIn">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsSidebarToolsOpen(false);
+                        setIsDoubtOpen(true);
+                        closeMobileSidebar();
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg hover:bg-white text-left text-[11px] font-semibold text-[#1F1E1D] flex items-center gap-2 transition-colors"
+                    >
+                      <Camera className="w-3.5 h-3.5 text-rose-600" />
+                      <span>Doubt Photo Scanner</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsSidebarToolsOpen(false);
+                        setIsWhiteboardOpen(true);
+                        closeMobileSidebar();
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg hover:bg-white text-left text-[11px] font-semibold text-[#1F1E1D] flex items-center gap-2 transition-colors"
+                    >
+                      <PenTool className="w-3.5 h-3.5 text-cyan-600" />
+                      <span>Drawing Whiteboard</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsSidebarToolsOpen(false);
+                        setIsFlashcardsOpen(true);
+                        closeMobileSidebar();
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg hover:bg-white text-left text-[11px] font-semibold text-[#1F1E1D] flex items-center gap-2 transition-colors"
+                    >
+                      <Layers className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>Revision Flashcards</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsSidebarToolsOpen(false);
+                        setIsHintBarOpen(true);
+                        closeMobileSidebar();
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg hover:bg-white text-left text-[11px] font-semibold text-[#1F1E1D] flex items-center gap-2 transition-colors"
+                    >
+                      <Lightbulb className="w-3.5 h-3.5 text-amber-600" />
+                      <span>3-Stage Hint Helper</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsSidebarToolsOpen(false);
+                        setViewMode('books');
+                        closeMobileSidebar();
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg hover:bg-white text-left text-[11px] font-semibold text-[#1F1E1D] flex items-center gap-2 transition-colors"
+                    >
+                      <BookOpen className="w-3.5 h-3.5 text-[#C96442]" />
+                      <span>Books & Exercises</span>
+                    </button>
+                    {activeSession && activeSession.messages && activeSession.messages.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsSidebarToolsOpen(false);
+                          handleStartNewConversation();
+                        }}
+                        className="w-full px-2.5 py-1.5 rounded-lg hover:bg-rose-50 text-left text-[11px] font-semibold text-rose-700 flex items-center gap-2 border-t border-[#E5E3DC] mt-1 pt-1.5 transition-colors"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Clear Conversation</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
             
             {/* Chat History List */}
             <div className="space-y-1.5">
@@ -772,8 +963,8 @@ export default function Home() {
             </div>
           </div>
 
-          {/* Sidebar Bottom: Compact Student Profile & Upgrade Button */}
-          <div className="p-3 border-t border-[#E5E3DC] bg-[#EFECE5]/80 space-y-2.5">
+          {/* Sidebar Bottom: Pinned Account & Plan Controls */}
+          <div className="flex-shrink-0 p-3 border-t border-[#E5E3DC] bg-[#EFECE5]/90 space-y-2">
             {!isPro ? (
               <button
                 type="button"
@@ -782,9 +973,10 @@ export default function Home() {
                   closeMobileSidebar();
                 }}
                 className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-[#C96442] to-[#D97706] hover:opacity-95 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition-all"
+                title="Upgrade to VidyAI Pro"
               >
                 <Crown className="w-3.5 h-3.5" />
-                <span>Upgrade to VidyAI Pro</span>
+                <span>Upgrade</span>
               </button>
             ) : (
               <button
@@ -794,47 +986,70 @@ export default function Home() {
                   closeMobileSidebar();
                 }}
                 className="w-full py-1.5 px-3 rounded-xl bg-amber-100/80 border border-amber-300/70 text-amber-900 text-[11px] font-bold flex items-center justify-center gap-1.5"
+                title="VidyAI Pro Active"
               >
                 <Crown className="w-3.5 h-3.5 text-amber-600" />
                 <span>VidyAI Pro Active</span>
               </button>
             )}
 
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                {authUser.photoURL ? (
+            {/* User Profile Badge (Class + Name) */}
+            <div
+              className="flex items-center justify-between gap-2 p-2 rounded-xl bg-white border border-[#E5E3DC] shadow-2xs"
+              title={authUser.email || (authUser.isGuest ? 'Guest Session' : authUser.name)}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                {authUser.photoURL && !avatarError ? (
                   <img
                     src={authUser.photoURL}
                     alt={authUser.name}
-                    className="w-8 h-8 rounded-full object-cover border border-[#E5E3DC] shadow-2xs shrink-0"
+                    onError={() => setAvatarError(true)}
+                    className="w-7 h-7 rounded-full object-cover border border-[#E5E3DC] shrink-0"
                     referrerPolicy="no-referrer"
                   />
                 ) : (
-                  <div className="w-8 h-8 rounded-full bg-[#C96442] text-white flex items-center justify-center text-xs font-bold shadow-2xs shrink-0">
-                    {studentName ? studentName.charAt(0).toUpperCase() : authUser.name ? authUser.name.charAt(0).toUpperCase() : `S${grade}`}
+                  <div className="w-7 h-7 rounded-full bg-[#C96442] text-white flex items-center justify-center text-[11px] font-bold shrink-0">
+                    {(studentName || authUser.name || `S${grade}`)
+                      .split(' ')
+                      .filter(Boolean)
+                      .slice(0, 2)
+                      .map((part) => part[0].toUpperCase())
+                      .join('')}
                   </div>
                 )}
-                <div className="overflow-hidden">
-                  <p className="text-xs font-bold text-[#1F1E1D] truncate max-w-[130px]">
+                <div className="min-w-0 leading-tight">
+                  <p className="text-xs font-bold text-[#1F1E1D] truncate">
                     {studentName || authUser.name || 'GSEB Student'}
                   </p>
-                  <p className="text-[10px] text-[#6B6862] truncate">
-                    Class {grade} • {authUser.isGuest ? 'Guest' : 'English Med'}
-                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNeedsStandardSelection(true);
+                      closeMobileSidebar();
+                    }}
+                    className="mt-0.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#FBF0EB] hover:bg-[#F5E6DF] text-[#C96442] border border-[#C96442]/20 text-[10px] font-bold transition-colors"
+                    title="Switch Standard (Class 1–12)"
+                  >
+                    <GraduationCap className="w-2.5 h-2.5" />
+                    <span>Class {grade}</span>
+                  </button>
                 </div>
               </div>
-
-              <button
-                onClick={() => {
-                  setNeedsStandardSelection(true);
-                  closeMobileSidebar();
-                }}
-                className="p-1.5 rounded-xl hover:bg-[#E5E3DC] text-[#6B6862] hover:text-[#C96442] transition-colors shrink-0"
-                title="Switch Standard"
-              >
-                <GraduationCap className="w-4 h-4 text-[#C96442]" />
-              </button>
             </div>
+
+            {/* Sign Out Button */}
+            <button
+              type="button"
+              onClick={() => {
+                closeMobileSidebar();
+                handleSignOut();
+              }}
+              className="w-full py-1.5 px-3 rounded-xl bg-white hover:bg-rose-50 text-[#6B6862] hover:text-rose-700 border border-[#E5E3DC] hover:border-rose-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-2xs active:scale-95"
+              title="Sign Out"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Sign Out</span>
+            </button>
           </div>
         </div>
       </aside>
@@ -842,132 +1057,110 @@ export default function Home() {
       {/* 2. Main Canvas */}
       <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden relative">
         
-        {/* Clean Single Top Workspace Header */}
-        <header className="bg-white border-b border-[#E5E3DC] px-2.5 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 z-30 shadow-2xs">
-          <div className="flex items-center flex-wrap gap-1 min-w-0">
-            {!isSidebarOpen && (
-              <button
-                onClick={() => setIsSidebarOpen(true)}
-                className="p-1.5 px-2 rounded-xl bg-[#FAF9F5] hover:bg-[#F3F1EC] border border-[#E5E3DC] text-[#6B6862] hover:text-[#1F1E1D] transition-all flex items-center gap-1 shrink-0"
-                title="Open sidebar"
-              >
-                <PanelLeftOpen className="w-3.5 h-3.5" />
-                <span className="text-[11px] font-bold text-[#1F1E1D]">Chats</span>
-              </button>
-            )}
-
-            <button
-              onClick={() => setViewMode('chat')}
-              className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                viewMode === 'chat'
-                  ? 'bg-[#C96442] text-white shadow-2xs'
-                  : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] border border-[#E5E3DC]'
-              }`}
-              title="AI Tutor Classroom"
-            >
-              <MessageSquare className="w-3.5 h-3.5" />
-              <span>AI Tutor</span>
-            </button>
-
-            <button
-              onClick={() => setViewMode('books')}
-              className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                viewMode === 'books'
-                  ? 'bg-[#C96442] text-white shadow-2xs'
-                  : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] border border-[#E5E3DC]'
-              }`}
-              title="Textbooks, Solved Swadhyay PDFs & Homework Solver"
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span>Books</span>
-            </button>
-
-            <button
-              onClick={() => setViewMode('dashboard')}
-              className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                viewMode === 'dashboard'
-                  ? 'bg-[#C96442] text-white shadow-2xs'
-                  : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] border border-[#E5E3DC]'
-              }`}
-              title="Student Progress Dashboard"
-            >
-              <BarChart3 className="w-3.5 h-3.5" />
-              <span>Dashboard</span>
-            </button>
-
-            <button
-              onClick={() => setViewMode('notebook')}
-              className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                viewMode === 'notebook'
-                  ? 'bg-[#C96442] text-white shadow-2xs'
-                  : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] border border-[#E5E3DC]'
-              }`}
-              title="Study Notebook"
-            >
-              <Bookmark className="w-3.5 h-3.5" />
-              <span>Notebook</span>
-            </button>
-
-            <button
-              onClick={() => setViewMode('papers')}
-              className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                viewMode === 'papers'
-                  ? 'bg-[#C96442] text-white shadow-2xs'
-                  : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] border border-[#E5E3DC]'
-              }`}
-              title="GSEB Past Papers & Blueprints"
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span>Papers</span>
-            </button>
-
-            <button
-              onClick={() => setViewMode('test_center')}
-              className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                viewMode === 'test_center'
-                  ? 'bg-[#C96442] text-white shadow-2xs'
-                  : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] border border-[#E5E3DC]'
-              }`}
-              title="Practice Quizzes & Timed Mock Exams"
-            >
-              <Award className="w-3.5 h-3.5" />
-              <span>Tests</span>
-            </button>
-          </div>
-
-          <div className="flex items-center gap-1.5 flex-shrink-0">
-            {!isPro ? (
-              <button
-                type="button"
-                onClick={() => handleOpenUpgrade()}
-                className="px-2.5 py-1.5 text-[11px] sm:text-xs font-bold rounded-xl bg-gradient-to-r from-amber-100 to-orange-100 text-amber-900 border border-amber-300/80 hover:from-amber-200 hover:to-orange-200 transition-colors flex items-center gap-1 shadow-2xs whitespace-nowrap"
-                title="Upgrade to VidyAI Pro"
-              >
-                <Crown className="w-3.5 h-3.5 text-amber-600" />
-                <span>Upgrade</span>
-              </button>
+        {/* Minimal Top Navigation Header (Primary Tabs Only) */}
+        <header className="flex-shrink-0 bg-white border-b border-[#E5E3DC] px-2.5 sm:px-4 py-2 flex items-center gap-1 sm:gap-1.5 overflow-x-auto z-30 shadow-2xs">
+          <button
+            type="button"
+            onClick={() => setIsSidebarOpen((prev) => !prev)}
+            className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 border ${
+              isSidebarOpen
+                ? 'bg-[#F3F1EC] text-[#1F1E1D] border-[#D7D3C9]'
+                : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] hover:text-[#1F1E1D] border-[#E5E3DC]'
+            }`}
+            title={isSidebarOpen ? 'Hide Chats sidebar' : 'Open Chats sidebar'}
+            aria-expanded={isSidebarOpen}
+          >
+            {isSidebarOpen ? (
+              <PanelLeftClose className="w-3.5 h-3.5 text-[#C96442]" />
             ) : (
-              <button
-                type="button"
-                onClick={() => handleOpenUpgrade()}
-                className="px-2 py-1.5 text-[10px] sm:text-[11px] font-bold rounded-xl bg-amber-100 text-amber-900 border border-amber-300/80 flex items-center gap-1 whitespace-nowrap"
-                title="VidyAI Pro Active"
-              >
-                <Crown className="w-3 h-3 text-amber-600" />
-                <span>PRO</span>
-              </button>
+              <PanelLeftOpen className="w-3.5 h-3.5" />
             )}
+            <span>Chats</span>
+          </button>
 
-            <button
-              onClick={() => setNeedsStandardSelection(true)}
-              className="px-2.5 py-1.5 text-[11px] sm:text-xs font-bold rounded-xl bg-[#FBF0EB] text-[#C96442] border border-[#C96442]/20 hover:bg-[#F5E6DF] transition-colors flex items-center gap-1 shadow-2xs whitespace-nowrap"
-              title="Switch Standard (Class 1–12)"
-            >
-              <span>Class {grade}</span>
-            </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('chat')}
+            className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              viewMode === 'chat'
+                ? 'bg-[#C96442] text-white shadow-2xs'
+                : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] border border-[#E5E3DC]'
+            }`}
+            title="AI Tutor Classroom"
+          >
+            <MessageSquare className="w-3.5 h-3.5" />
+            <span>AI Tutor</span>
+          </button>
 
-            <UserProfileBadge user={authUser} onSignOut={handleSignOut} compact={true} />
-          </div>
+          <button
+            type="button"
+            onClick={() => setViewMode('books')}
+            className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              viewMode === 'books'
+                ? 'bg-[#C96442] text-white shadow-2xs'
+                : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] border border-[#E5E3DC]'
+            }`}
+            title="Textbooks, Solved Swadhyay PDFs & Homework Solver"
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>Books</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setViewMode('dashboard')}
+            className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              viewMode === 'dashboard'
+                ? 'bg-[#C96442] text-white shadow-2xs'
+                : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] border border-[#E5E3DC]'
+            }`}
+            title="Student Progress Dashboard"
+          >
+            <BarChart3 className="w-3.5 h-3.5" />
+            <span>Dashboard</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setViewMode('notebook')}
+            className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              viewMode === 'notebook'
+                ? 'bg-[#C96442] text-white shadow-2xs'
+                : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] border border-[#E5E3DC]'
+            }`}
+            title="Study Notebook"
+          >
+            <Bookmark className="w-3.5 h-3.5" />
+            <span>Notebook</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setViewMode('papers')}
+            className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              viewMode === 'papers'
+                ? 'bg-[#C96442] text-white shadow-2xs'
+                : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] border border-[#E5E3DC]'
+            }`}
+            title="GSEB Past Papers & Blueprints"
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>Papers</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setViewMode('test_center')}
+            className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              viewMode === 'test_center'
+                ? 'bg-[#C96442] text-white shadow-2xs'
+                : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] border border-[#E5E3DC]'
+            }`}
+            title="Practice Quizzes & Timed Mock Exams"
+          >
+            <Award className="w-3.5 h-3.5" />
+            <span>Tests</span>
+          </button>
         </header>
 
         {/* Content Switcher */}
@@ -991,6 +1184,8 @@ export default function Home() {
             onOpenBooks={() => setViewMode('books')}
             onSaveNote={handleSaveToNotebook}
             onOpenGradeModal={() => setNeedsStandardSelection(true)}
+            isFormulaDrawerOpen={isFormulaDrawerOpen}
+            onToggleFormulaDrawer={setIsFormulaDrawerOpen}
             isPro={isPro}
             onOpenUpgrade={handleOpenUpgrade}
           />

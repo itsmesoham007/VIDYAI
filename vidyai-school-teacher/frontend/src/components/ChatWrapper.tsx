@@ -8,22 +8,12 @@ import {
   User, 
   Copy, 
   Check, 
-  RotateCcw, 
   Volume2, 
   VolumeX, 
   Paperclip, 
-  Lightbulb, 
-  BookOpen, 
-  GraduationCap, 
   PenTool, 
-  Layers, 
-  HelpCircle, 
-  ChevronDown, 
   ArrowUp,
-  SlidersHorizontal,
   Bookmark,
-  Calculator,
-  Camera,
   Info
 } from 'lucide-react';
 import {
@@ -72,6 +62,8 @@ interface ChatWrapperProps {
   onOpenHintBar?: () => void;
   onOpenGradeModal?: () => void;
   onSaveNote?: (title: string, content: string, subject: string) => void;
+  isFormulaDrawerOpen?: boolean;
+  onToggleFormulaDrawer?: (open: boolean) => void;
   isPro?: boolean;
   onOpenUpgrade?: (lockedModelName?: string) => void;
 }
@@ -96,6 +88,8 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
   onOpenHintBar,
   onOpenGradeModal,
   onSaveNote,
+  isFormulaDrawerOpen: controlledFormulaDrawerOpen,
+  onToggleFormulaDrawer,
   isPro = false,
   onOpenUpgrade
 }) => {
@@ -109,8 +103,16 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
   const [selectedModel, setSelectedModel] = useState<GeminiModelId>(DEFAULT_GEMINI_MODEL);
   const [streamingMeta, setStreamingMeta] = useState<ChatStreamMeta | null>(null);
   const [isGsebModalOpen, setIsGsebModalOpen] = useState<boolean>(false);
-  const [isFormulaDrawerOpen, setIsFormulaDrawerOpen] = useState<boolean>(false);
-  const [isToolsMenuOpen, setIsToolsMenuOpen] = useState<boolean>(false);
+  const [internalFormulaDrawerOpen, setInternalFormulaDrawerOpen] = useState<boolean>(false);
+  const effectiveFormulaDrawerOpen =
+    controlledFormulaDrawerOpen !== undefined ? controlledFormulaDrawerOpen : internalFormulaDrawerOpen;
+  const setFormulaDrawerOpen = (open: boolean) => {
+    if (onToggleFormulaDrawer) {
+      onToggleFormulaDrawer(open);
+    } else {
+      setInternalFormulaDrawerOpen(open);
+    }
+  };
 
   // Chat State
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -166,10 +168,11 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
     }
   };
 
-  // Canonical GSEB English Medium Subject Mapping per Standard (Std 1 to 12)
-  const availableSubjects = getCanonicalSubjectsForGrade(grade);
-
   // Synchronize with prop updates
+  useEffect(() => {
+    setSocraticMode(initialSocratic);
+  }, [initialSocratic]);
+
   useEffect(() => {
     if (initialGrade !== undefined && initialGrade !== grade) {
       setGrade(initialGrade);
@@ -685,16 +688,6 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
     }
   };
 
-  const handleResetChat = () => {
-    setMessages([]);
-    setStreamingText('');
-    setFollowups([]);
-    setCitations([]);
-    stopSpeech();
-    setSpeakingIndex(null);
-    onNewSession?.();
-  };
-
   // Curated Starter Prompts aligned with GSEB English Medium
   const getStarterPrompts = () => {
     if (grade <= 5) {
@@ -734,172 +727,6 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
   return (
     <div className="flex-1 min-h-0 flex w-full bg-[#FAF9F5] text-[#1F1E1D] relative overflow-hidden">
       <div className="flex-1 min-w-0 min-h-0 flex flex-col relative overflow-hidden">
-      
-      {/* Top Claude Minimal Header */}
-      <header className="flex-shrink-0 px-3 sm:px-6 py-2 border-b border-[#E5E3DC] bg-[#FAF9F5]/95 backdrop-blur-sm z-30 flex flex-wrap items-center justify-between gap-2">
-        {/* Left: Active Standard & Subject indicator */}
-        <div className="flex items-center flex-wrap gap-2">
-          <button
-            onClick={onOpenGradeModal}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#F3F1EC] hover:bg-[#EAE7DF] border border-[#E5E3DC] text-xs font-bold transition-all text-[#1F1E1D]"
-            title="Switch GSEB Standard"
-          >
-            <GraduationCap className="w-3.5 h-3.5 text-[#C96442]" />
-            <span>Std {grade}</span>
-            <ChevronDown className="w-3 h-3 text-[#949088]" />
-          </button>
-
-          {/* Subject Dropdown Pill */}
-          <div className="relative">
-            <select
-              value={subject}
-              onChange={(e) => handleSubjectChange(e.target.value)}
-              className="appearance-none pl-2.5 pr-6 py-1 rounded-xl bg-[#F3F1EC] hover:bg-[#EAE7DF] border border-[#E5E3DC] text-xs font-bold text-[#1F1E1D] cursor-pointer focus:outline-none focus:border-[#C96442]"
-            >
-              {availableSubjects.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="w-3 h-3 text-[#949088] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
-
-          <button
-            onClick={() => setSocraticMode(!socraticMode)}
-            className={`px-2.5 py-1 rounded-xl text-xs font-semibold border transition-all flex items-center gap-1 ${
-              socraticMode
-                ? 'bg-[#C96442]/10 border-[#C96442]/30 text-[#C96442]'
-                : 'bg-[#F3F1EC] border-[#E5E3DC] text-[#6B6862]'
-            }`}
-            title="Toggle guided Socratic hints vs direct answers"
-          >
-            <Lightbulb className="w-3 h-3" />
-            <span>Socratic: {socraticMode ? 'ON' : 'OFF'}</span>
-          </button>
-        </div>
-
-        {/* Right: Companion Drawer & Study Tools Popover */}
-        <div className="flex items-center gap-1.5 text-xs relative">
-          <button
-            type="button"
-            onClick={() => setIsFormulaDrawerOpen(prev => !prev)}
-            className={`px-2.5 py-1 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 ${
-              isFormulaDrawerOpen
-                ? 'bg-[#C96442] border-[#C96442] text-white shadow-xs'
-                : 'bg-white hover:bg-[#F3F1EC] border-[#E5E3DC] text-[#1F1E1D]'
-            }`}
-            title="Open Formulas, Scratchpad & Board Tips"
-          >
-            <Calculator className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Formulas & Scratchpad</span>
-          </button>
-
-          {/* Compact Tools Popover */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setIsToolsMenuOpen(prev => !prev)}
-              className="px-2.5 py-1 rounded-xl bg-white hover:bg-[#F3F1EC] border border-[#E5E3DC] text-[#1F1E1D] text-xs font-bold flex items-center gap-1.5 transition-colors"
-              title="Open Study Tools"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-[#C96442]" />
-              <span>Tools</span>
-              <ChevronDown className="w-3 h-3 text-[#949088]" />
-            </button>
-
-            {isToolsMenuOpen && (
-              <>
-                <div
-                  className="fixed inset-0 z-40"
-                  onClick={() => setIsToolsMenuOpen(false)}
-                />
-                <div className="absolute right-0 mt-1.5 w-52 bg-white border border-[#E5E3DC] rounded-2xl shadow-2xl p-1.5 z-50 space-y-0.5 animate-fadeIn">
-                  {onOpenDoubtUpload && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsToolsMenuOpen(false);
-                        onOpenDoubtUpload();
-                      }}
-                      className="w-full px-3 py-2 rounded-xl hover:bg-[#FAF9F5] text-left text-xs font-semibold text-[#1F1E1D] flex items-center gap-2"
-                    >
-                      <Camera className="w-3.5 h-3.5 text-rose-600" />
-                      <span>Doubt Photo Scanner</span>
-                    </button>
-                  )}
-                  {onOpenWhiteboard && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsToolsMenuOpen(false);
-                        onOpenWhiteboard();
-                      }}
-                      className="w-full px-3 py-2 rounded-xl hover:bg-[#FAF9F5] text-left text-xs font-semibold text-[#1F1E1D] flex items-center gap-2"
-                    >
-                      <PenTool className="w-3.5 h-3.5 text-cyan-600" />
-                      <span>Drawing Whiteboard</span>
-                    </button>
-                  )}
-                  {onOpenFlashcards && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsToolsMenuOpen(false);
-                        onOpenFlashcards();
-                      }}
-                      className="w-full px-3 py-2 rounded-xl hover:bg-[#FAF9F5] text-left text-xs font-semibold text-[#1F1E1D] flex items-center gap-2"
-                    >
-                      <Layers className="w-3.5 h-3.5 text-indigo-600" />
-                      <span>Revision Flashcards</span>
-                    </button>
-                  )}
-                  {onOpenHintBar && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsToolsMenuOpen(false);
-                        onOpenHintBar();
-                      }}
-                      className="w-full px-3 py-2 rounded-xl hover:bg-[#FAF9F5] text-left text-xs font-semibold text-[#1F1E1D] flex items-center gap-2"
-                    >
-                      <Lightbulb className="w-3.5 h-3.5 text-amber-600" />
-                      <span>3-Stage Hint Helper</span>
-                    </button>
-                  )}
-                  {onOpenBooks && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsToolsMenuOpen(false);
-                        onOpenBooks();
-                      }}
-                      className="w-full px-3 py-2 rounded-xl hover:bg-[#FAF9F5] text-left text-xs font-semibold text-[#1F1E1D] flex items-center gap-2"
-                    >
-                      <BookOpen className="w-3.5 h-3.5 text-[#C96442]" />
-                      <span>Books & Exercises</span>
-                    </button>
-                  )}
-                  {messages.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsToolsMenuOpen(false);
-                        handleResetChat();
-                      }}
-                      className="w-full px-3 py-2 rounded-xl hover:bg-rose-50 text-left text-xs font-semibold text-rose-700 flex items-center gap-2 border-t border-[#E5E3DC] mt-1 pt-2"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Clear Conversation</span>
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      </header>
-
       {/* Main Conversation Canvas */}
       <div 
         ref={chatContainerRef}
@@ -1224,8 +1051,8 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
 
       {/* Collapsible Warm-Cream Formulas, Scratchpad & Board Tips Companion */}
       <FormulaDrawer
-        isOpen={isFormulaDrawerOpen}
-        onClose={() => setIsFormulaDrawerOpen(false)}
+        isOpen={effectiveFormulaDrawerOpen}
+        onClose={() => setFormulaDrawerOpen(false)}
         grade={grade}
         subject={subject}
         onSaveScratchpad={onSaveNote}
