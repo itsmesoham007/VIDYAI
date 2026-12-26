@@ -1,13 +1,13 @@
 """
-VidyAI — AI Image Creator Router
-Endpoint: POST /api/image-creator/generate
-          GET  /api/image-creator/history
-          DELETE /api/image-creator/history/{image_id}
+VidyAI — AI Image Creator Router (Google Nano Banana 3)
+Endpoints:
+  POST   /api/image-creator/generate
+  GET    /api/image-creator/history
+  DELETE /api/image-creator/history/{image_id}
 
-Uses Google AI Studio's Imagen 3 (`imagen-3.0-generate-002`) via `google-genai`
-(`client.models.generate_images`), with clean fallback to native Gemini Developer API
-image generation models (`generate_content`) when running on a Gemini Developer API key
-that restricts `generate_images` to Enterprise/Vertex mode.
+Powered by Google's `gemini-nano-banana-3` via `google-genai`
+`client.models.generate_content(...)` with `response_modalities=["IMAGE"]`
+and `image_config={"aspect_ratio": aspect_ratio, "image_size": resolution}` (1K / 2K / 4K).
 """
 
 import os
@@ -15,10 +15,12 @@ import re
 import uuid
 import base64
 import datetime
+import traceback
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Tuple
 
 from fastapi import APIRouter, HTTPException, Request, Query
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 try:
@@ -48,16 +50,15 @@ GENERATED_IMAGES_DIR = STATIC_DIR / "generated_images"
 GENERATED_IMAGES_DIR.mkdir(parents=True, exist_ok=True)
 
 FREE_DAILY_IMAGE_LIMIT = 3
-PRIMARY_IMAGEN_MODEL = "imagen-3.0-generate-002"
-DEV_API_IMAGE_FALLBACK_MODELS: List[str] = [
-    "gemini-2.5-flash-image",
-    "gemini-3.1-flash-image",
-    "gemini-3.1-flash-lite-image",
-]
+PRIMARY_IMAGE_MODEL = "gemini-nano-banana-3"
 
 ALLOWED_ASPECT_RATIOS: List[str] = ["1:1", "16:9", "4:3"]
+ALLOWED_RESOLUTIONS: List[str] = ["1K", "2K", "4K"]
 
+# For "photo" (Real Photo), keep empty so Nano Banana 3 outputs crisp, photorealistic images
+# with zero forced cartoon/textbook wording.
 STYLE_ENHANCEMENTS: Dict[str, str] = {
+    "photo": "",
     "scientific-diagram": (
         "clear scientific textbook diagram, labeled parts, educational infographic, "
         "high detail, scientific illustration"
@@ -71,9 +72,6 @@ STYLE_ENHANCEMENTS: Dict[str, str] = {
     "sketch": (
         "clean hand-drawn educational pencil/ink sketch, technical drawing"
     ),
-    "photo": (
-        "realistic educational photograph, clear documentary style"
-    ),
 }
 
 MIME_TO_EXT: Dict[str, str] = {
@@ -85,19 +83,25 @@ MIME_TO_EXT: Dict[str, str] = {
 
 
 class ImageCreatorRequest(BaseModel):
-    prompt: str = Field(..., min_length=3, max_length=1000, description="Educational image prompt")
-    style: str = Field(default="textbook-illustration", description="Visual style preset")
+    prompt: str = Field(..., min_length=3, max_length=1000, description="Image prompt")
+    style: str = Field(default="photo", description="Visual style preset (default: photo)")
     aspect_ratio: str = Field(default="4:3", description="Aspect ratio: 1:1, 16:9, or 4:3")
+    resolution: Optional[str] = Field(
+        default=None,
+        description="Output resolution: 1K, 2K, or 4K (defaults to 4K for Pro, 1K for Free)",
+    )
 
 
 def _enhance_prompt(prompt: str, style: str) -> Tuple[str, str]:
     clean_prompt = re.sub(r"\s+", " ", (prompt or "").strip())
     if not clean_prompt:
         raise HTTPException(status_code=400, detail="Please enter an image prompt.")
-    normalized_style = (style or "textbook-illustration").strip().lower()
+    normalized_style = (style or "photo").strip().lower()
     if normalized_style not in STYLE_ENHANCEMENTS:
-        normalized_style = "textbook-illustration"
+        normalized_style = "photo"
     suffix = STYLE_ENHANCEMENTS[normalized_style]
+    if not suffix:
+        return clean_prompt, normalized_style
     return f"{clean_prompt}, {suffix}", normalized_style
 
 
@@ -106,6 +110,14 @@ def _normalize_aspect_ratio(aspect_ratio: str) -> str:
     if clean not in ALLOWED_ASPECT_RATIOS:
         return "4:3"
     return clean
+
+
+def _normalize_resolution(resolution: Optional[str], is_pro: bool) -> str:
+    if isinstance(resolution, str) and resolution.strip():
+        clean = resolution.strip().upper()
+        if clean in ALLOWED_RESOLUTIONS:
+            return clean
+    return "4K" if is_pro else "1K"
 
 
 def _get_quota_info(uid: str, is_pro: bool) -> Dict[str, Any]:
@@ -128,19 +140,6 @@ def _get_quota_info(uid: str, is_pro: bool) -> Dict[str, Any]:
     }
 
 
-def _extract_bytes_and_mime_from_imagen(response: Any) -> Tuple[Optional[bytes], str]:
-    images = getattr(response, "generated_images", None) or []
-    for item in images:
-        img = getattr(item, "image", None)
-        raw = getattr(img, "image_bytes", None) if img else None
-        if raw:
-            if isinstance(raw, str):
-                raw = base64.b64decode(raw)
-            mime = getattr(img, "mime_type", None) or "image/png"
-            return bytes(raw), mime
-    return None, "image/png"
-
-
 def _extract_bytes_and_mime_from_content(response: Any) -> Tuple[Optional[bytes], str]:
     candidates = getattr(response, "candidates", None) or []
     for cand in candidates:
@@ -157,82 +156,19 @@ def _extract_bytes_and_mime_from_content(response: Any) -> Tuple[Optional[bytes]
     return None, "image/png"
 
 
-def _generate_image_bytes(enhanced_prompt: str, aspect_ratio: str) -> Tuple[bytes, str, str]:
-    """
-    Calls Google AI Studio Imagen 3 (`imagen-3.0-generate-002`) first via `generate_images`.
-    If running under a Gemini Developer API key where `generate_images` is unsupported,
-    falls back cleanly to native Gemini image models via `generate_content`.
-    Returns (image_bytes, mime_type, model_used).
-    """
-    api_key = (os.getenv("GEMINI_API_KEY") or GEMINI_API_KEY or "").strip()
-    if not api_key:
-        raise HTTPException(
-            status_code=503,
-            detail="Image generation API key is not configured on the server."
-        )
-    if not _GENAI_AVAILABLE or genai is None or types is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Google Gen AI SDK is not installed on the server."
-        )
+def _extract_error_status_and_message(err: Exception, api_key: str) -> Tuple[int, str]:
+    raw_msg = str(err or "Unknown Gemini API error").strip()
+    if api_key:
+        raw_msg = raw_msg.replace(api_key, "[REDACTED]")
 
-    client = genai.Client(api_key=api_key)
-    last_error: Optional[Exception] = None
-    saw_quota_error = False
+    status_code = getattr(err, "code", None) or getattr(err, "status_code", None)
+    if isinstance(status_code, int) and 400 <= status_code <= 599:
+        return status_code, raw_msg
 
-    # 1. Primary call: Imagen 3 (exact requested model & config)
-    try:
-        imagen_response = client.models.generate_images(
-            model=PRIMARY_IMAGEN_MODEL,
-            prompt=enhanced_prompt,
-            config={"number_of_images": 1, "aspect_ratio": aspect_ratio},
-        )
-        img_bytes, mime = _extract_bytes_and_mime_from_imagen(imagen_response)
-        if img_bytes:
-            return img_bytes, mime, PRIMARY_IMAGEN_MODEL
-    except Exception as err:
-        last_error = err
-        msg = str(err or "").lower()
-        if any(k in msg for k in ("429", "resource_exhausted", "quota", "rate limit")):
-            saw_quota_error = True
-        print(f"[ImageCreator] {PRIMARY_IMAGEN_MODEL} unavailable ({type(err).__name__}): {str(err)[:220]}")
-
-    # 2. Fallback: Gemini Developer API native image generation models (AI Studio)
-    content_prompt = f"{enhanced_prompt}. Aspect ratio {aspect_ratio}."
-    for fallback_model in DEV_API_IMAGE_FALLBACK_MODELS:
-        try:
-            gen_config_kwargs: Dict[str, Any] = {"response_modalities": ["IMAGE"]}
-            if hasattr(types, "ImageConfig"):
-                gen_config_kwargs["image_config"] = types.ImageConfig(aspect_ratio=aspect_ratio)
-            content_response = client.models.generate_content(
-                model=fallback_model,
-                contents=content_prompt,
-                config=types.GenerateContentConfig(**gen_config_kwargs),
-            )
-            img_bytes, mime = _extract_bytes_and_mime_from_content(content_response)
-            if img_bytes:
-                return img_bytes, mime, fallback_model
-        except Exception as err:
-            last_error = err
-            msg = str(err or "").lower()
-            if any(k in msg for k in ("429", "resource_exhausted", "quota", "rate limit")):
-                saw_quota_error = True
-            print(f"[ImageCreator] {fallback_model} failed ({type(err).__name__}): {str(err)[:220]}")
-
-    if saw_quota_error:
-        raise HTTPException(
-            status_code=429,
-            detail=(
-                "Image generation quota on the server's Google AI Studio API key is currently exhausted. "
-                "Please enable billing on Google AI Studio or try again later."
-            ),
-        )
-
-    err_detail = str(last_error) if last_error else "No image data returned by Google AI Studio."
-    raise HTTPException(
-        status_code=502,
-        detail=f"Image generation failed. {err_detail[:240]}",
-    )
+    m = re.search(r"\b(400|401|403|404|429|500|502|503|504)\b", raw_msg)
+    if m:
+        return int(m.group(1)), raw_msg
+    return 502, raw_msg
 
 
 def _save_image_file(image_bytes: bytes, mime_type: str) -> Tuple[str, str]:
@@ -266,7 +202,8 @@ def get_image_history(
 @router.post("/generate")
 def generate_ai_image(payload: ImageCreatorRequest, request: Request):
     """
-    Generates an educational image using Imagen 3 (with Google AI Studio fallback).
+    Generates a photorealistic or educational image using Google's `gemini-nano-banana-3`
+    via `client.models.generate_content(...)` with 1K / 2K / 4K resolution support.
     Auth required. Free users: 3 generations/day. VidyAI Pro users: unlimited.
     """
     user = require_firebase_user(request.headers.get("authorization"))
@@ -276,18 +213,93 @@ def generate_ai_image(payload: ImageCreatorRequest, request: Request):
 
     used_today = count_user_generated_images_today(uid)
     if not is_pro and used_today >= FREE_DAILY_IMAGE_LIMIT:
-        raise HTTPException(
+        msg = (
+            f"Daily free limit reached ({FREE_DAILY_IMAGE_LIMIT}/{FREE_DAILY_IMAGE_LIMIT}). "
+            "Upgrade to VidyAI Pro for unlimited AI image generations."
+        )
+        return JSONResponse(
             status_code=429,
-            detail=(
-                f"Daily free limit reached ({FREE_DAILY_IMAGE_LIMIT}/{FREE_DAILY_IMAGE_LIMIT}). "
-                "Upgrade to VidyAI Pro for unlimited AI image generations."
-            ),
+            content={"success": False, "error": msg, "detail": msg, "status_code": 429},
         )
 
     enhanced_prompt, normalized_style = _enhance_prompt(payload.prompt, payload.style)
     aspect_ratio = _normalize_aspect_ratio(payload.aspect_ratio)
+    resolution = _normalize_resolution(payload.resolution, is_pro)
 
-    image_bytes, mime_type, model_used = _generate_image_bytes(enhanced_prompt, aspect_ratio)
+    api_key = (os.getenv("GEMINI_API_KEY") or GEMINI_API_KEY or "").strip()
+    if not api_key:
+        msg = "GEMINI_API_KEY is not configured on the server."
+        print(f"[ImageCreator] ERROR: {msg}")
+        return JSONResponse(
+            status_code=503,
+            content={"success": False, "error": msg, "detail": msg, "model": PRIMARY_IMAGE_MODEL, "status_code": 503},
+        )
+    if not _GENAI_AVAILABLE or genai is None or types is None:
+        msg = "Google Gen AI SDK (google-genai) is not installed on the server."
+        print(f"[ImageCreator] ERROR: {msg}")
+        return JSONResponse(
+            status_code=503,
+            content={"success": False, "error": msg, "detail": msg, "model": PRIMARY_IMAGE_MODEL, "status_code": 503},
+        )
+
+    try:
+        client = genai.Client(api_key=api_key)
+        config_kwargs: Dict[str, Any] = {
+            "response_modalities": ["IMAGE"],
+            "image_config": {
+                "aspect_ratio": aspect_ratio,
+                "image_size": resolution,
+            },
+        }
+        response = client.models.generate_content(
+            model=PRIMARY_IMAGE_MODEL,
+            contents=enhanced_prompt,
+            config=types.GenerateContentConfig(**config_kwargs),
+        )
+        image_bytes, mime_type = _extract_bytes_and_mime_from_content(response)
+        if not image_bytes:
+            # Capture any text feedback/refusal reason returned by Gemini
+            text_reason = ""
+            for cand in (getattr(response, "candidates", None) or []):
+                for part in (getattr(getattr(cand, "content", None), "parts", None) or []):
+                    if getattr(part, "text", None):
+                        text_reason += part.text.strip() + " "
+                finish_reason = getattr(cand, "finish_reason", None)
+                if finish_reason and not text_reason:
+                    text_reason = f"Finish reason: {finish_reason}"
+            msg = (
+                f"{PRIMARY_IMAGE_MODEL} returned no image data. "
+                + (text_reason.strip() or "Please try rephrasing your prompt.")
+            )
+            print(f"[ImageCreator] EMPTY IMAGE RESPONSE ({PRIMARY_IMAGE_MODEL}): {msg}")
+            return JSONResponse(
+                status_code=502,
+                content={
+                    "success": False,
+                    "error": msg,
+                    "detail": msg,
+                    "model": PRIMARY_IMAGE_MODEL,
+                    "status_code": 502,
+                },
+            )
+    except Exception as err:
+        status_code, exact_msg = _extract_error_status_and_message(err, api_key)
+        print(
+            f"[ImageCreator] Gemini API error on {PRIMARY_IMAGE_MODEL} "
+            f"(HTTP {status_code}, {type(err).__name__}, aspect={aspect_ratio}, size={resolution}): {exact_msg}"
+        )
+        traceback.print_exc()
+        return JSONResponse(
+            status_code=status_code,
+            content={
+                "success": False,
+                "error": exact_msg,
+                "detail": exact_msg,
+                "model": PRIMARY_IMAGE_MODEL,
+                "status_code": status_code,
+            },
+        )
+
     _, image_url = _save_image_file(image_bytes, mime_type)
 
     record = save_generated_image(
@@ -295,9 +307,10 @@ def generate_ai_image(payload: ImageCreatorRequest, request: Request):
         prompt=payload.prompt.strip(),
         style=normalized_style,
         aspect_ratio=aspect_ratio,
+        resolution=resolution,
         image_url=image_url,
         enhanced_prompt=enhanced_prompt,
-        model_used=model_used,
+        model_used=PRIMARY_IMAGE_MODEL,
     )
 
     quota = _get_quota_info(uid, is_pro)
@@ -308,6 +321,7 @@ def generate_ai_image(payload: ImageCreatorRequest, request: Request):
         "prompt": record["prompt"],
         "style": record["style"],
         "aspect_ratio": record["aspect_ratio"],
+        "resolution": record["resolution"],
         "model_used": record["model_used"],
         "created_at": record["created_at"],
         "quota": quota,

@@ -22,6 +22,7 @@ import {
   api,
   ImageCreatorStyle,
   ImageCreatorAspectRatio,
+  ImageCreatorResolution,
   ImageCreatorQuota,
   GeneratedImageRecord,
 } from '@/lib/api';
@@ -33,6 +34,12 @@ const STYLE_OPTIONS: {
   label: string;
   desc: string;
 }[] = [
+  {
+    id: 'photo',
+    emoji: '📷',
+    label: 'Real Photo',
+    desc: 'Crisp photorealistic 4K output',
+  },
   {
     id: 'scientific-diagram',
     emoji: '🧬',
@@ -57,12 +64,16 @@ const STYLE_OPTIONS: {
     label: 'Concept Sketch',
     desc: 'Pencil & ink technical drawing',
   },
-  {
-    id: 'photo',
-    emoji: '📷',
-    label: 'Real Photo',
-    desc: 'Documentary-style realistic shot',
-  },
+];
+
+const RESOLUTION_OPTIONS: {
+  id: ImageCreatorResolution;
+  label: string;
+  subtitle: string;
+}[] = [
+  { id: '1K', label: '1K', subtitle: 'Fast' },
+  { id: '2K', label: '2K', subtitle: 'HD' },
+  { id: '4K', label: '4K', subtitle: 'Ultra HD' },
 ];
 
 const ASPECT_RATIO_OPTIONS: {
@@ -121,14 +132,17 @@ export const ImageCreator: React.FC<ImageCreatorProps> = ({
   onClose,
 }) => {
   const [prompt, setPrompt] = useState<string>('');
-  const [style, setStyle] = useState<ImageCreatorStyle>('textbook-illustration');
+  const [style, setStyle] = useState<ImageCreatorStyle>('photo');
   const [aspectRatio, setAspectRatio] = useState<ImageCreatorAspectRatio>('4:3');
+  const [resolution, setResolution] = useState<ImageCreatorResolution>(isPro ? '4K' : '1K');
+  const [resolutionTouched, setResolutionTouched] = useState<boolean>(false);
 
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [progress, setProgress] = useState<number>(0);
   const [tipIndex, setTipIndex] = useState<number>(0);
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [errorIsQuota, setErrorIsQuota] = useState<boolean>(false);
+  const [toastError, setToastError] = useState<string>('');
 
   const [activeImage, setActiveImage] = useState<GeneratedImageRecord | null>(null);
   const [history, setHistory] = useState<GeneratedImageRecord[]>([]);
@@ -166,6 +180,20 @@ export const ImageCreator: React.FC<ImageCreatorProps> = ({
   useEffect(() => {
     loadHistory();
   }, [loadHistory, isPro]);
+
+  // Default Pro users to 4K Ultra HD and Free users to 1K Fast unless manually changed
+  useEffect(() => {
+    if (!resolutionTouched) {
+      setResolution(isPro ? '4K' : '1K');
+    }
+  }, [isPro, resolutionTouched]);
+
+  // Auto-dismiss floating error toast after 10 seconds
+  useEffect(() => {
+    if (!toastError) return;
+    const t = setTimeout(() => setToastError(''), 10000);
+    return () => clearTimeout(t);
+  }, [toastError]);
 
   // Animated progress bar & rotating educational tips while generating
   useEffect(() => {
@@ -215,6 +243,7 @@ export const ImageCreator: React.FC<ImageCreatorProps> = ({
     }
 
     setErrorMessage('');
+    setToastError('');
     setErrorIsQuota(false);
     setSavedFeedback(false);
     setIsGenerating(true);
@@ -229,6 +258,7 @@ export const ImageCreator: React.FC<ImageCreatorProps> = ({
         prompt: clean,
         style,
         aspect_ratio: aspectRatio,
+        resolution,
       });
 
       const created: GeneratedImageRecord = {
@@ -236,6 +266,7 @@ export const ImageCreator: React.FC<ImageCreatorProps> = ({
         prompt: result.prompt,
         style: result.style,
         aspect_ratio: result.aspect_ratio,
+        resolution: result.resolution || resolution,
         image_url: result.image_url,
         model_used: result.model_used,
         created_at: result.created_at,
@@ -249,6 +280,7 @@ export const ImageCreator: React.FC<ImageCreatorProps> = ({
       const msg = err?.message || 'Failed to generate image. Please try again.';
       const status = err?.status;
       setErrorMessage(msg);
+      setToastError(msg);
       setErrorIsQuota(status === 429 && /daily free limit/i.test(msg));
     } finally {
       setTimeout(() => {
@@ -480,6 +512,36 @@ export const ImageCreator: React.FC<ImageCreatorProps> = ({
               </div>
             </div>
 
+            {/* Resolution Selector */}
+            <div className="space-y-2">
+              <span className="text-xs font-bold text-[#1F1E1D] block">Resolution</span>
+              <div className="grid grid-cols-3 gap-2">
+                {RESOLUTION_OPTIONS.map((resOpt) => {
+                  const active = resolution === resOpt.id;
+                  return (
+                    <button
+                      key={resOpt.id}
+                      type="button"
+                      onClick={() => {
+                        setResolutionTouched(true);
+                        setResolution(resOpt.id);
+                      }}
+                      className={`py-2 px-2 rounded-xl border text-center transition-all ${
+                        active
+                          ? 'bg-[#1F1E1D] border-[#1F1E1D] text-white shadow-xs'
+                          : 'bg-[#FAF9F5] hover:bg-[#F3F1EC] border-[#E5E3DC] text-[#1F1E1D]'
+                      }`}
+                    >
+                      <span className="block text-xs font-bold">{resOpt.label}</span>
+                      <span className={`block text-[10px] ${active ? 'text-white/80' : 'text-[#6B6862]'}`}>
+                        {resOpt.subtitle}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Error Banner */}
             {errorMessage && (
               <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 space-y-2">
@@ -572,7 +634,7 @@ export const ImageCreator: React.FC<ImageCreatorProps> = ({
                         {activeImage.prompt}
                       </p>
                       <p className="text-[11px] text-[#6B6862] mt-0.5">
-                        {getStyleLabel(activeImage.style)} • {activeImage.aspect_ratio}
+                        {getStyleLabel(activeImage.style)} • {activeImage.aspect_ratio} • {activeImage.resolution || '1K'}
                       </p>
                     </div>
                   </div>
@@ -685,7 +747,7 @@ export const ImageCreator: React.FC<ImageCreatorProps> = ({
                             {item.prompt}
                           </p>
                           <p className="text-[9px] text-[#6B6862] mt-0.5 truncate">
-                            {getStyleLabel(item.style)}
+                            {getStyleLabel(item.style)} • {item.resolution || '1K'}
                           </p>
                         </div>
                         <button
@@ -706,6 +768,30 @@ export const ImageCreator: React.FC<ImageCreatorProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Floating Error Toast */}
+      {toastError && (
+        <div
+          role="alert"
+          className="fixed top-4 right-4 z-[140] max-w-md w-[calc(100vw-2rem)] bg-rose-600 text-white rounded-2xl shadow-2xl border border-rose-500 p-3.5 flex items-start gap-2.5 animate-fadeIn"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-bold">Image Generation Failed</p>
+            <p className="text-[11px] text-rose-100 mt-0.5 break-words leading-relaxed">
+              {toastError}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setToastError('')}
+            className="p-1 rounded-lg hover:bg-white/15 transition-colors shrink-0"
+            aria-label="Dismiss error"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* High-Res Lightbox Modal */}
       {lightboxOpen && activeImage && (

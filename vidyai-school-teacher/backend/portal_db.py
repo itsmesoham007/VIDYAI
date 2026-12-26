@@ -149,16 +149,23 @@ def init_portal_db():
         user_id TEXT NOT NULL,
         prompt TEXT NOT NULL,
         enhanced_prompt TEXT DEFAULT '',
-        style TEXT DEFAULT 'textbook-illustration',
+        style TEXT DEFAULT 'photo',
         aspect_ratio TEXT DEFAULT '4:3',
+        resolution TEXT DEFAULT '1K',
         image_url TEXT NOT NULL,
-        model_used TEXT DEFAULT 'imagen-3.0-generate-002',
+        model_used TEXT DEFAULT 'gemini-nano-banana-3',
         created_at TEXT NOT NULL
     );
 
     CREATE INDEX IF NOT EXISTS idx_generated_images_user_created
         ON generated_images(user_id, created_at DESC);
     """)
+
+    # Safe migration for existing DBs created before the resolution column was added
+    cursor.execute("PRAGMA table_info(generated_images)")
+    existing_cols = {row[1] for row in cursor.fetchall()}
+    if "resolution" not in existing_cols:
+        cursor.execute("ALTER TABLE generated_images ADD COLUMN resolution TEXT DEFAULT '1K'")
 
     conn.commit()
     conn.close()
@@ -1078,7 +1085,8 @@ def save_generated_image(
     aspect_ratio: str,
     image_url: str,
     enhanced_prompt: str = "",
-    model_used: str = "imagen-3.0-generate-002",
+    model_used: str = "gemini-nano-banana-3",
+    resolution: str = "1K",
 ) -> Dict[str, Any]:
     """Saves a generated image record linked to the authenticated Firebase user ID."""
     import uuid
@@ -1088,17 +1096,18 @@ def save_generated_image(
     cursor = conn.cursor()
     cursor.execute("""
         INSERT INTO generated_images
-            (id, user_id, prompt, enhanced_prompt, style, aspect_ratio, image_url, model_used, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (id, user_id, prompt, enhanced_prompt, style, aspect_ratio, resolution, image_url, model_used, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         img_id,
         user_id.strip(),
         prompt.strip(),
         (enhanced_prompt or "").strip(),
-        (style or "textbook-illustration").strip(),
+        (style or "photo").strip(),
         (aspect_ratio or "4:3").strip(),
+        (resolution or "1K").strip().upper(),
         image_url.strip(),
-        (model_used or "imagen-3.0-generate-002").strip(),
+        (model_used or "gemini-nano-banana-3").strip(),
         now_iso,
     ))
     conn.commit()
@@ -1108,10 +1117,11 @@ def save_generated_image(
         "user_id": user_id.strip(),
         "prompt": prompt.strip(),
         "enhanced_prompt": (enhanced_prompt or "").strip(),
-        "style": (style or "textbook-illustration").strip(),
+        "style": (style or "photo").strip(),
         "aspect_ratio": (aspect_ratio or "4:3").strip(),
+        "resolution": (resolution or "1K").strip().upper(),
         "image_url": image_url.strip(),
-        "model_used": (model_used or "imagen-3.0-generate-002").strip(),
+        "model_used": (model_used or "gemini-nano-banana-3").strip(),
         "created_at": now_iso,
     }
 
@@ -1121,7 +1131,7 @@ def get_user_generated_images(user_id: str, limit: int = 24) -> List[Dict[str, A
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("""
-        SELECT id, user_id, prompt, style, aspect_ratio, image_url, model_used, created_at
+        SELECT id, user_id, prompt, style, aspect_ratio, COALESCE(resolution, '1K') AS resolution, image_url, model_used, created_at
         FROM generated_images
         WHERE user_id = ?
         ORDER BY created_at DESC
@@ -1152,7 +1162,7 @@ def delete_user_generated_image(user_id: str, image_id: str) -> Optional[Dict[st
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("""
-        SELECT id, user_id, prompt, style, aspect_ratio, image_url, model_used, created_at
+        SELECT id, user_id, prompt, style, aspect_ratio, COALESCE(resolution, '1K') AS resolution, image_url, model_used, created_at
         FROM generated_images
         WHERE id = ? AND user_id = ?
     """, (image_id.strip(), user_id.strip()))

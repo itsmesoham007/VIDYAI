@@ -1298,6 +1298,7 @@ export const api = {
       prompt: string;
       style: ImageCreatorStyle;
       aspect_ratio: ImageCreatorAspectRatio;
+      resolution: ImageCreatorResolution;
     }
   ): Promise<GenerateImageResponse> {
     const res = await fetch(`${getApiBase()}/api/image-creator/generate`, {
@@ -1310,7 +1311,11 @@ export const api = {
     });
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
-      const err = new Error(errData?.detail || `Image generation failed (HTTP ${res.status})`) as Error & { status?: number };
+      const errMsg =
+        errData?.error ||
+        errData?.detail ||
+        `Image generation failed (HTTP ${res.status})`;
+      const err = new Error(errMsg) as Error & { status?: number };
       err.status = res.status;
       throw err;
     }
@@ -1336,6 +1341,7 @@ export type ImageCreatorStyle =
   | 'photo';
 
 export type ImageCreatorAspectRatio = '1:1' | '16:9' | '4:3';
+export type ImageCreatorResolution = '1K' | '2K' | '4K';
 
 export interface ImageCreatorQuota {
   is_pro: boolean;
@@ -1351,6 +1357,7 @@ export interface GeneratedImageRecord {
   prompt: string;
   style: ImageCreatorStyle | string;
   aspect_ratio: ImageCreatorAspectRatio | string;
+  resolution?: ImageCreatorResolution | string;
   image_url: string;
   model_used?: string;
   created_at: string;
