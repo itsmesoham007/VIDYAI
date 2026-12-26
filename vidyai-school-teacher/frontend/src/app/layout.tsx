@@ -94,6 +94,11 @@ export default function RootLayout({
   return (
     <html lang="en" className="h-full h-[100dvh] overflow-hidden">
       <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var s=JSON.parse(localStorage.getItem('vidyai_settings_v1')||'{}');var t=s.theme||'light';var d=t==='dark'||(t==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(d){document.documentElement.classList.add('dark');document.documentElement.setAttribute('data-theme','dark');}}catch(e){}})();`,
+          }}
+        />
         <link rel="manifest" href="/manifest.json" />
         <meta name="theme-color" content="#C96442" />
         <meta name="mobile-web-app-capable" content="yes" />

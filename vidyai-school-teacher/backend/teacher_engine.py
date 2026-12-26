@@ -312,6 +312,40 @@ def safe_eval_math_expr(expr_str: str) -> Optional[float]:
         return None
 
 
+def _build_personal_preferences_block(prefs: Optional[Dict[str, Any]]) -> str:
+    if not prefs or not isinstance(prefs, dict):
+        return ""
+    lines: List[str] = []
+    style_map = {
+        "short-bullets": "Use concise, scannable short bullet points.",
+        "step-by-step": "Explain concepts thoroughly step-by-step.",
+        "simple-eli5": "Use very simple, friendly everyday analogies.",
+        "exam-focused": "Emphasize GSEB board exam blueprint answers, keywords, and marking points.",
+    }
+    exp_style = str(prefs.get("explanationStyle") or prefs.get("explanation_style") or "").strip()
+    if exp_style in style_map:
+        lines.append(f"- Preferred explanation style: {style_map[exp_style]}")
+    weak = prefs.get("weakSubjects") or prefs.get("weak_subjects") or []
+    if isinstance(weak, list) and weak:
+        cleaned_weak = [str(w).strip() for w in weak if str(w).strip()][:10]
+        if cleaned_weak:
+            lines.append(f"- Student wants extra patience and practice on: {', '.join(cleaned_weak)}")
+    elif isinstance(weak, str) and weak.strip():
+        lines.append(f"- Student wants extra patience and practice on: {weak.strip()[:200]}")
+    pref_lang = str(prefs.get("language") or prefs.get("preferred_language") or "").strip()
+    if pref_lang and pref_lang in LANGUAGE_INSTRUCTIONS:
+        lines.append(f"- Preferred language style: {LANGUAGE_INSTRUCTIONS[pref_lang]}")
+    custom_notes = str(prefs.get("customNotes") or prefs.get("custom_notes") or "").strip()
+    if custom_notes:
+        lines.append(f"- Custom student note: {custom_notes[:800]}")
+    imported_mem = str(prefs.get("importedMemory") or prefs.get("imported_memory") or "").strip()
+    if imported_mem:
+        lines.append(f"- Imported student study memory:\n{imported_mem[:1800]}")
+    if not lines:
+        return ""
+    return "\n\n### STUDENT PERSONAL INTELLIGENCE PREFERENCES:\n" + "\n".join(lines)
+
+
 class TeacherEngine:
     def __init__(self):
         self.api_key = os.getenv("GEMINI_API_KEY", "") or GEMINI_API_KEY
@@ -495,8 +529,12 @@ class TeacherEngine:
         model: Optional[str] = None,
         system_prompt_override: Optional[str] = None,
         board: str = "GSEB",
-        medium: str = "English"
+        medium: str = "English",
+        personal_preferences: Optional[Dict[str, Any]] = None,
+        enable_image_search: bool = True,
     ) -> ChatResponse:
+        import time as _time
+        _t0 = _time.perf_counter()
         last_user_query = messages[-1].content if messages else "Hello Teacher!"
         requested_model = validate_chat_model(model)
 
@@ -564,7 +602,7 @@ class TeacherEngine:
 
         searched_images: List[Dict[str, str]] = []
         image_search_query: Optional[str] = None
-        if is_image:
+        if is_image and enable_image_search:
             # Fetch up to 4 real educational images (Google via Serper -> Wikimedia Commons fallback)
             # Works for ALL users (Free and Pro) with zero Gemini image model dependency.
             image_search_query = extract_clean_image_query(last_user_query)
@@ -619,6 +657,7 @@ class TeacherEngine:
                 board=board,
                 medium=medium
             )
+            system_prompt += _build_personal_preferences_block(personal_preferences)
 
             if is_math:
                 if grade <= 5:
@@ -714,6 +753,14 @@ class TeacherEngine:
                     if reply_text and reply_text.strip():
                         followups = self._generate_followups(grade, effective_subject, last_user_query, reply_text)
                         fallback_used = target_model != requested_model
+                        elapsed_ms = int((_time.perf_counter() - _t0) * 1000)
+                        est_tokens = max(1, (len(full_prompt) + len(reply_text)) // 4)
+                        try:
+                            usage = getattr(response, "usage_metadata", None)
+                            if usage and getattr(usage, "total_token_count", None):
+                                est_tokens = int(usage.total_token_count)
+                        except Exception:
+                            pass
                         return ChatResponse(
                             reply=reply_text.strip(),
                             suggested_followups=followups,
@@ -731,7 +778,9 @@ class TeacherEngine:
                             image_url=(searched_images[0]["image_url"] if searched_images else None),
                             images=searched_images,
                             image_search_query=image_search_query,
-                            action_type=("image_search" if searched_images else None)
+                            action_type=("image_search" if searched_images else None),
+                            response_time_ms=elapsed_ms,
+                            token_count=est_tokens,
                         )
                 except Exception as e:
                     last_gemini_error = e
@@ -787,7 +836,9 @@ class TeacherEngine:
             image_url=(searched_images[0]["image_url"] if searched_images else None),
             images=searched_images,
             image_search_query=image_search_query,
-            action_type=("image_search" if searched_images else None)
+            action_type=("image_search" if searched_images else None),
+            response_time_ms=int((_time.perf_counter() - _t0) * 1000),
+            token_count=max(1, len(reply) // 4),
         )
 
     def generate_chat_reply_stream(
@@ -833,9 +884,13 @@ class TeacherEngine:
         model: Optional[str] = None,
         system_prompt_override: Optional[str] = None,
         board: str = "GSEB",
-        medium: str = "English"
+        medium: str = "English",
+        personal_preferences: Optional[Dict[str, Any]] = None,
+        enable_image_search: bool = True,
     ):
-        """Yields structured SSE events: {'type': 'meta', 'meta': {...}} and {'type': 'chunk', 'chunk': str}."""
+        """Yields structured SSE events: {'type': 'meta'|'chunk'|'stats', ...}."""
+        import time as _time
+        _t0 = _time.perf_counter()
         last_user_query = messages[-1].content if messages else "Hello Teacher!"
         requested_model = validate_chat_model(model)
 
@@ -898,7 +953,7 @@ class TeacherEngine:
         # Automatically search real educational images when the student asks for visuals
         searched_images: List[Dict[str, str]] = []
         image_search_query: Optional[str] = None
-        if is_image:
+        if is_image and enable_image_search:
             image_search_query = extract_clean_image_query(last_user_query)
             try:
                 search_res = search_images(image_search_query, num=4)
@@ -938,6 +993,7 @@ class TeacherEngine:
                 board=board,
                 medium=medium
             )
+            system_prompt += _build_personal_preferences_block(personal_preferences)
             if is_math:
                 if grade <= 5:
                     system_prompt += (
@@ -1011,6 +1067,8 @@ class TeacherEngine:
 
             for target_model in models_to_try:
                 yielded_any = False
+                streamed_text = ""
+                stream_tokens = None
                 try:
                     response_stream = self.client.models.generate_content_stream(
                         model=target_model,
@@ -1021,6 +1079,12 @@ class TeacherEngine:
                         )
                     )
                     for chunk in response_stream:
+                        try:
+                            usage = getattr(chunk, "usage_metadata", None)
+                            if usage and getattr(usage, "total_token_count", None):
+                                stream_tokens = int(usage.total_token_count)
+                        except Exception:
+                            pass
                         if hasattr(chunk, "text") and chunk.text:
                             if not yielded_any:
                                 fallback_used = target_model != requested_model
@@ -1040,8 +1104,18 @@ class TeacherEngine:
                                     }
                                 }
                             yielded_any = True
+                            streamed_text += chunk.text
                             yield {"type": "chunk", "chunk": chunk.text}
                     if yielded_any:
+                        yield {
+                            "type": "stats",
+                            "stats": {
+                                "model_used": target_model,
+                                "model_display_name": get_model_display_name(target_model),
+                                "response_time_ms": int((_time.perf_counter() - _t0) * 1000),
+                                "token_count": stream_tokens or max(1, (len(full_prompt) + len(streamed_text)) // 4),
+                            },
+                        }
                         stream_succeeded = True
                         return
                 except Exception as e:

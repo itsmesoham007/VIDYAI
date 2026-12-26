@@ -143,6 +143,37 @@ def init_portal_db():
         payload_json TEXT DEFAULT '{}',
         created_at TEXT
     );
+
+    CREATE TABLE IF NOT EXISTS user_feedback (
+        id TEXT PRIMARY KEY,
+        user_id TEXT DEFAULT 'anonymous',
+        user_name TEXT DEFAULT '',
+        user_email TEXT DEFAULT '',
+        rating INTEGER NOT NULL DEFAULT 5,
+        category TEXT DEFAULT 'general',
+        message TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS shared_chats (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        standard TEXT DEFAULT 'Standard 10',
+        subject TEXT DEFAULT '',
+        messages_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_shared_chats_user ON shared_chats(user_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS usage_counters (
+        user_id TEXT NOT NULL,
+        day TEXT NOT NULL,
+        chat_count INTEGER NOT NULL DEFAULT 0,
+        image_search_count INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (user_id, day)
+    );
     """)
 
     conn.commit()
@@ -1050,5 +1081,190 @@ def record_billing_event(
         return False
     finally:
         conn.close()
+
+
+# ==========================================
+# Settings, Usage, Feedback & Share Links
+# ==========================================
+
+def save_user_feedback(
+    message: str,
+    rating: int = 5,
+    category: str = "general",
+    user_id: str = "anonymous",
+    user_name: str = "",
+    user_email: str = "",
+) -> Dict[str, Any]:
+    import uuid
+    fb_id = f"fb_{uuid.uuid4().hex[:12]}"
+    now_iso = _utc_now_iso()
+    clamped_rating = max(1, min(5, int(rating or 5)))
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        INSERT INTO user_feedback (id, user_id, user_name, user_email, rating, category, message, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        fb_id,
+        (user_id or "anonymous").strip(),
+        (user_name or "").strip(),
+        (user_email or "").strip(),
+        clamped_rating,
+        (category or "general").strip()[:40],
+        message.strip()[:4000],
+        now_iso,
+    ))
+    conn.commit()
+    conn.close()
+    return {
+        "id": fb_id,
+        "rating": clamped_rating,
+        "category": (category or "general").strip()[:40],
+        "message": message.strip()[:4000],
+        "created_at": now_iso,
+    }
+
+
+def increment_usage_counter(user_id: str, metric: str = "chat") -> None:
+    clean_uid = (user_id or "anonymous").strip()
+    today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+    col = "image_search_count" if metric == "image_search" else "chat_count"
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        INSERT INTO usage_counters (user_id, day, chat_count, image_search_count)
+        VALUES (?, ?, 0, 0)
+        ON CONFLICT(user_id, day) DO NOTHING
+    """, (clean_uid, today))
+    cursor.execute(f"""
+        UPDATE usage_counters
+        SET {col} = {col} + 1
+        WHERE user_id = ? AND day = ?
+    """, (clean_uid, today))
+    conn.commit()
+    conn.close()
+
+
+def get_usage_today(user_id: str) -> Dict[str, Any]:
+    clean_uid = (user_id or "anonymous").strip()
+    today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT chat_count, image_search_count FROM usage_counters WHERE user_id = ? AND day = ?",
+        (clean_uid, today),
+    )
+    row = cursor.fetchone()
+    conn.close()
+    return {
+        "day": today,
+        "chat_count": int(row["chat_count"]) if row else 0,
+        "image_search_count": int(row["image_search_count"]) if row else 0,
+    }
+
+
+def create_shared_link(
+    user_id: str,
+    title: str,
+    standard: str,
+    subject: str,
+    messages: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    import uuid
+    share_id = uuid.uuid4().hex[:12]
+    now_iso = _utc_now_iso()
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        INSERT INTO shared_chats (id, user_id, title, standard, subject, messages_json, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+    """, (
+        share_id,
+        user_id.strip(),
+        (title or "Shared VidyAI Chat").strip()[:120],
+        (standard or "Standard 10").strip()[:40],
+        (subject or "").strip()[:80],
+        json.dumps(messages[:200]),
+        now_iso,
+    ))
+    conn.commit()
+    conn.close()
+    return {
+        "id": share_id,
+        "title": (title or "Shared VidyAI Chat").strip()[:120],
+        "standard": (standard or "Standard 10").strip()[:40],
+        "subject": (subject or "").strip()[:80],
+        "message_count": len(messages[:200]),
+        "created_at": now_iso,
+    }
+
+
+def list_user_shared_links(user_id: str) -> List[Dict[str, Any]]:
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT id, title, standard, subject, messages_json, created_at
+        FROM shared_chats
+        WHERE user_id = ?
+        ORDER BY created_at DESC
+        LIMIT 50
+    """, (user_id.strip(),))
+    rows = cursor.fetchall()
+    conn.close()
+    out = []
+    for r in rows:
+        try:
+            msgs = json.loads(r["messages_json"] or "[]")
+        except Exception:
+            msgs = []
+        out.append({
+            "id": r["id"],
+            "title": r["title"],
+            "standard": r["standard"],
+            "subject": r["subject"],
+            "message_count": len(msgs),
+            "created_at": r["created_at"],
+        })
+    return out
+
+
+def get_shared_link(share_id: str) -> Optional[Dict[str, Any]]:
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT id, title, standard, subject, messages_json, created_at
+        FROM shared_chats
+        WHERE id = ?
+    """, (share_id.strip(),))
+    row = cursor.fetchone()
+    conn.close()
+    if not row:
+        return None
+    try:
+        messages = json.loads(row["messages_json"] or "[]")
+    except Exception:
+        messages = []
+    return {
+        "id": row["id"],
+        "title": row["title"],
+        "standard": row["standard"],
+        "subject": row["subject"],
+        "messages": messages,
+        "created_at": row["created_at"],
+    }
+
+
+def delete_user_shared_link(user_id: str, share_id: str) -> bool:
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        "DELETE FROM shared_chats WHERE id = ? AND user_id = ?",
+        (share_id.strip(), user_id.strip()),
+    )
+    deleted = cursor.rowcount > 0
+    conn.commit()
+    conn.close()
+    return deleted
+
 
 

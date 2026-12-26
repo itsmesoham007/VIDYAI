@@ -20,6 +20,7 @@ import {
 import {
   ChatMessage,
   ChatStreamMeta,
+  ChatStreamStats,
   api,
   GeminiModelId,
   DEFAULT_GEMINI_MODEL,
@@ -29,6 +30,7 @@ import {
   ProRequiredError,
   getModelLabel
 } from '@/lib/api';
+import { AvatarSettings, PersonalIntelligenceSettings } from '@/lib/settings';
 import { getFirebaseIdToken } from '@/lib/firebase';
 import { ModelSelector } from '@/components/ModelSelector';
 import { ChatImageGrid } from '@/components/ChatImageGrid';
@@ -69,6 +71,11 @@ interface ChatWrapperProps {
   onToggleFormulaDrawer?: (open: boolean) => void;
   isPro?: boolean;
   onOpenUpgrade?: (lockedModelName?: string) => void;
+  personalPreferences?: PersonalIntelligenceSettings;
+  enableImageSearch?: boolean;
+  developerMode?: boolean;
+  avatar?: AvatarSettings;
+  focusInputSignal?: number;
 }
 
 export const ChatWrapper: React.FC<ChatWrapperProps> = ({
@@ -95,7 +102,12 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
   isFormulaDrawerOpen: controlledFormulaDrawerOpen,
   onToggleFormulaDrawer,
   isPro = false,
-  onOpenUpgrade
+  onOpenUpgrade,
+  personalPreferences,
+  enableImageSearch = true,
+  developerMode = false,
+  avatar,
+  focusInputSignal = 0
 }) => {
   // Session Configuration
   const [grade, setGrade] = useState<number>(initialGrade);
@@ -138,6 +150,13 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortControllerRef = useRef<boolean>(false);
   const streamMetaRef = useRef<ChatStreamMeta | null>(null);
+  const streamStatsRef = useRef<ChatStreamStats | null>(null);
+
+  useEffect(() => {
+    if (focusInputSignal > 0) {
+      textareaRef.current?.focus();
+    }
+  }, [focusInputSignal]);
 
   // Restore saved VidyAI model from localStorage after mount; reset invalid or locked values to VidyAI Spark
   useEffect(() => {
@@ -423,12 +442,14 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
           grade: activeGrade,
           subject: activeSubject,
           student_name: studentName,
-          language,
+          language: personalPreferences?.language || language,
           socratic_mode: socraticMode,
           model: requestModel,
           authToken,
           board: 'GSEB',
-          medium: 'English'
+          medium: 'English',
+          personalPreferences: personalPreferences || null,
+          enableImageSearch,
         },
         (chunk: string) => {
           if (abortControllerRef.current) return;
@@ -437,6 +458,7 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
         },
         () => {
           const meta = streamMetaRef.current;
+          const stats = streamStatsRef.current;
           setIsLoading(false);
           const metaImages = meta?.images && meta.images.length > 0 ? meta.images : undefined;
           const imgMatch = accumulated.match(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/);
@@ -447,12 +469,14 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
             images: metaImages,
             image_search_query: meta?.image_search_query || undefined,
             action_type: meta?.action_type || (metaImages ? 'image_search' : undefined),
-            model_used: meta?.model_used || requestModel,
-            model_display_name: getModelLabel(meta?.model_used || requestModel, meta?.model_display_name),
+            model_used: stats?.model_used || meta?.model_used || requestModel,
+            model_display_name: getModelLabel(stats?.model_used || meta?.model_used || requestModel, stats?.model_display_name || meta?.model_display_name),
             requested_model: meta?.requested_model || requestModel,
             requested_model_display_name: getModelLabel(meta?.requested_model || requestModel, meta?.requested_model_display_name),
             fallback_used: Boolean(meta?.fallback_used),
-            fallback_reason: meta?.fallback_reason || undefined
+            fallback_reason: meta?.fallback_reason || undefined,
+            response_time_ms: stats?.response_time_ms,
+            token_count: stats?.token_count,
           };
           setMessages(prev => {
             const last = prev[prev.length - 1];
@@ -464,6 +488,7 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
           setStreamingText('');
           setStreamingMeta(null);
           streamMetaRef.current = null;
+          streamStatsRef.current = null;
           onSaveMessage?.('assistant', accumulated, {
             subject: activeSubject,
             image_url: assistantMsg.image_url,
@@ -475,7 +500,9 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
             requested_model: assistantMsg.requested_model,
             requested_model_display_name: assistantMsg.requested_model_display_name,
             fallback_used: assistantMsg.fallback_used,
-            fallback_reason: assistantMsg.fallback_reason
+            fallback_reason: assistantMsg.fallback_reason,
+            response_time_ms: assistantMsg.response_time_ms,
+            token_count: assistantMsg.token_count,
           });
 
           // Auto voice playback if turned on
@@ -513,12 +540,14 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
               grade: activeGrade,
               subject: activeSubject,
               student_name: studentName,
-              language,
+              language: personalPreferences?.language || language,
               socratic_mode: socraticMode,
               model: requestModel,
               authToken,
               board: 'GSEB',
-              medium: 'English'
+              medium: 'English',
+              personalPreferences: personalPreferences || null,
+              enableImageSearch,
             });
             const assistantMsg: ChatMessage = {
               role: 'assistant',
@@ -534,7 +563,9 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
               requested_model: data.requested_model || requestModel,
               requested_model_display_name: getModelLabel(data.requested_model || requestModel, data.requested_model_display_name),
               fallback_used: Boolean(data.fallback_used),
-              fallback_reason: data.fallback_reason || undefined
+              fallback_reason: data.fallback_reason || undefined,
+              response_time_ms: data.response_time_ms,
+              token_count: data.token_count,
             };
             setMessages(prev => [...prev, assistantMsg]);
             setFollowups(data.suggested_followups || []);
@@ -595,6 +626,9 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
         (meta: ChatStreamMeta) => {
           streamMetaRef.current = meta;
           setStreamingMeta(meta);
+        },
+        (stats: ChatStreamStats) => {
+          streamStatsRef.current = stats;
         }
       );
     } else {
@@ -604,12 +638,14 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
           grade: activeGrade,
           subject: activeSubject,
           student_name: studentName,
-          language,
+          language: personalPreferences?.language || language,
           socratic_mode: socraticMode,
           model: requestModel,
           authToken,
           board: 'GSEB',
-          medium: 'English'
+          medium: 'English',
+          personalPreferences: personalPreferences || null,
+          enableImageSearch,
         });
         const assistantMsg: ChatMessage = {
           role: 'assistant',
@@ -625,7 +661,9 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
           requested_model: data.requested_model || requestModel,
           requested_model_display_name: getModelLabel(data.requested_model || requestModel, data.requested_model_display_name),
           fallback_used: Boolean(data.fallback_used),
-          fallback_reason: data.fallback_reason || undefined
+          fallback_reason: data.fallback_reason || undefined,
+          response_time_ms: data.response_time_ms,
+          token_count: data.token_count,
         };
         setMessages(prev => [...prev, assistantMsg]);
         setFollowups(data.suggested_followups || []);
@@ -811,7 +849,18 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
                     {/* Role Header */}
                     <div className="flex items-center gap-2 px-1 text-xs text-[#6B6862]">
                       {isUser ? (
-                        <span className="font-semibold text-[#1F1E1D]">You</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold text-[#1F1E1D]">You</span>
+                          {avatar?.type === 'photo' && avatar.photoDataUrl ? (
+                            <img
+                              src={avatar.photoDataUrl}
+                              alt="You"
+                              className="w-5 h-5 rounded-full object-cover border border-[#E5E3DC]"
+                            />
+                          ) : avatar?.type === 'emoji' && avatar.emoji ? (
+                            <span className="text-sm leading-none">{avatar.emoji}</span>
+                          ) : null}
+                        </div>
                       ) : (
                         <div className="flex items-center flex-wrap gap-1.5">
                           <VidyAILogo size={18} />
@@ -855,6 +904,17 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
                             : `Answered using ${getModelLabel(msg.model_used, msg.model_display_name)}`}
                           {msg.fallback_reason ? ` (${msg.fallback_reason})` : ''}.
                         </span>
+                      </div>
+                    )}
+
+                    {/* Developer Mode Debug Metadata */}
+                    {!isUser && developerMode && (
+                      <div className="flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-lg bg-[#F3F1EC] border border-[#E5E3DC] text-[10px] font-mono text-[#6B6862] max-w-2xl">
+                        <span>model: <strong className="text-[#1F1E1D]">{msg.model_used || '—'}</strong></span>
+                        <span>•</span>
+                        <span>time: <strong className="text-[#1F1E1D]">{typeof msg.response_time_ms === 'number' ? `${msg.response_time_ms}ms` : '—'}</strong></span>
+                        <span>•</span>
+                        <span>tokens: <strong className="text-[#1F1E1D]">{typeof msg.token_count === 'number' ? msg.token_count : '—'}</strong></span>
                       </div>
                     )}
 

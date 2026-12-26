@@ -46,7 +46,17 @@ import { StudyNotebook } from '@/components/StudyNotebook';
 import { GsebPapersHub } from '@/components/GsebPapersHub';
 import { TestCenter } from '@/components/TestCenter';
 import { ImageSearch, ImageSearchModal } from '@/components/ImageSearch';
+import { SettingsMenu } from '@/components/SettingsMenu';
+import { SettingsModals, ActiveSettingsModal } from '@/components/SettingsModals';
 import { api, UserSubscription, ImageSearchResult } from '@/lib/api';
+import {
+  VidyAISettings,
+  DEFAULT_SETTINGS,
+  loadSettings,
+  saveSettings,
+  applyThemeToDocument,
+  ThemeMode,
+} from '@/lib/settings';
 import { getCanonicalSubjectsForGrade, resolveCanonicalSubject } from '@/lib/subjects';
 import {
   auth,
@@ -91,6 +101,10 @@ export default function Home() {
   const [isImageSearchModalOpen, setIsImageSearchModalOpen] = useState<boolean>(false);
   const [isFormulaDrawerOpen, setIsFormulaDrawerOpen] = useState<boolean>(false);
   const [isSidebarToolsOpen, setIsSidebarToolsOpen] = useState<boolean>(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const [activeSettingsModal, setActiveSettingsModal] = useState<ActiveSettingsModal>(null);
+  const [settings, setSettings] = useState<VidyAISettings>(DEFAULT_SETTINGS);
+  const [focusInputSignal, setFocusInputSignal] = useState<number>(0);
   const [avatarError, setAvatarError] = useState<boolean>(false);
   const [chatInitialPrompt, setChatInitialPrompt] = useState<string>('');
   const [loaderProgress, setLoaderProgress] = useState<number>(12);
@@ -137,12 +151,57 @@ export default function Home() {
     }
   }, []);
 
-  // Keyboard shortcut: Cmd+K / Ctrl+K to start fresh conversation
+  // Load client settings, apply theme, and subscribe to OS color scheme changes
+  useEffect(() => {
+    const loaded = loadSettings();
+    setSettings(loaded);
+    setSocraticMode(loaded.taskSettings.defaultSocraticMode);
+    applyThemeToDocument(loaded.theme);
+  }, []);
+
+  useEffect(() => {
+    applyThemeToDocument(settings.theme);
+    if (settings.theme !== 'system' || typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => applyThemeToDocument('system');
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, [settings.theme]);
+
+  const handleUpdateSettings = (patch: Partial<VidyAISettings>) => {
+    setSettings((prev) => {
+      const next: VidyAISettings = { ...prev, ...patch };
+      saveSettings(next);
+      return next;
+    });
+  };
+
+  const handleThemeChange = (theme: ThemeMode) => {
+    handleUpdateSettings({ theme });
+  };
+
+  // Global Keyboard Shortcuts: Ctrl+K, Ctrl+/, Ctrl+B, Ctrl+L, Alt+S
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      const key = e.key.toLowerCase();
+      if ((e.metaKey || e.ctrlKey) && key === 'k') {
         e.preventDefault();
         handleStartNewConversation();
+      } else if ((e.metaKey || e.ctrlKey) && key === '/') {
+        e.preventDefault();
+        setIsSettingsOpen(false);
+        setActiveSettingsModal('shortcuts');
+      } else if ((e.metaKey || e.ctrlKey) && key === 'b') {
+        e.preventDefault();
+        setIsSidebarOpen((prev) => !prev);
+      } else if ((e.metaKey || e.ctrlKey) && key === 'l') {
+        e.preventDefault();
+        setViewMode('chat');
+        setFocusInputSignal((n) => n + 1);
+      } else if (e.altKey && key === 's') {
+        e.preventDefault();
+        setIsSidebarOpen(true);
+        setIsSettingsOpen((prev) => !prev);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -680,8 +739,10 @@ export default function Home() {
       {/* 1. Claude-Style Minimalist Sidebar (Conversations, Active Standard, Profile) */}
       <aside
         className={`${
-          isSidebarOpen ? 'w-[280px] max-w-[85vw] translate-x-0' : 'w-0 -translate-x-full md:translate-x-0'
-        } transition-all duration-300 ease-in-out bg-[#F3F1EC] border-r border-[#E5E3DC] flex flex-col justify-between overflow-hidden fixed md:relative inset-y-0 left-0 z-50 md:z-30 flex-shrink-0 select-none shadow-xl md:shadow-none`}
+          isSidebarOpen
+            ? 'w-[280px] max-w-[85vw] translate-x-0 overflow-visible'
+            : 'w-0 -translate-x-full md:translate-x-0 overflow-hidden'
+        } transition-all duration-300 ease-in-out bg-[#F3F1EC] border-r border-[#E5E3DC] flex flex-col justify-between fixed md:relative inset-y-0 left-0 z-50 md:z-40 flex-shrink-0 select-none shadow-xl md:shadow-none`}
       >
         <div className="w-[280px] max-w-[85vw] flex flex-col h-full">
           {/* Sidebar Top: Branding & Collapse */}
@@ -1051,7 +1112,17 @@ export default function Home() {
               title={authUser.email || (authUser.isGuest ? 'Guest Session' : authUser.name)}
             >
               <div className="flex items-center gap-2 min-w-0">
-                {authUser.photoURL && !avatarError ? (
+                {settings.avatar.type === 'photo' && settings.avatar.photoDataUrl ? (
+                  <img
+                    src={settings.avatar.photoDataUrl}
+                    alt={authUser.name}
+                    className="w-7 h-7 rounded-full object-cover border border-[#E5E3DC] shrink-0"
+                  />
+                ) : settings.avatar.type === 'emoji' && settings.avatar.emoji ? (
+                  <div className="w-7 h-7 rounded-full bg-[#FBF0EB] border border-[#C96442]/30 flex items-center justify-center text-sm shrink-0">
+                    {settings.avatar.emoji}
+                  </div>
+                ) : authUser.photoURL && !avatarError ? (
                   <img
                     src={authUser.photoURL}
                     alt={authUser.name}
@@ -1088,6 +1159,27 @@ export default function Home() {
                 </div>
               </div>
             </div>
+
+            {/* Settings Gear Button & Floating Popover Menu */}
+            <SettingsMenu
+              isOpen={isSettingsOpen}
+              onToggle={() => setIsSettingsOpen((prev) => !prev)}
+              onClose={() => setIsSettingsOpen(false)}
+              settings={settings}
+              isPro={isPro}
+              onThemeChange={handleThemeChange}
+              onToggleDeveloperMode={() =>
+                handleUpdateSettings({ developerMode: !settings.developerMode })
+              }
+              onOpenModal={(modal) => {
+                setActiveSettingsModal(modal);
+                closeMobileSidebar();
+              }}
+              onOpenUpgrade={() => {
+                handleOpenUpgrade();
+                closeMobileSidebar();
+              }}
+            />
 
             {/* Sign Out Button */}
             <button
@@ -1255,6 +1347,11 @@ export default function Home() {
             onToggleFormulaDrawer={setIsFormulaDrawerOpen}
             isPro={isPro}
             onOpenUpgrade={handleOpenUpgrade}
+            personalPreferences={settings.personalIntelligence}
+            enableImageSearch={settings.browserSettings.enableImageSearchInChat}
+            developerMode={settings.developerMode}
+            avatar={settings.avatar}
+            focusInputSignal={focusInputSignal}
           />
         )}
 
@@ -1405,6 +1502,23 @@ export default function Home() {
         lockedModelName={upgradeLockedModel}
         onSubscriptionUpdated={handleSubscriptionUpdated}
         onRequireSignIn={handleSignOut}
+      />
+
+      <SettingsModals
+        activeModal={activeSettingsModal}
+        onClose={() => setActiveSettingsModal(null)}
+        settings={settings}
+        onUpdateSettings={handleUpdateSettings}
+        user={authUser}
+        grade={grade}
+        subject={subject}
+        subscription={subscription}
+        isPro={isPro}
+        activeSession={activeSession}
+        onGradeChange={(g) => handleSelectGrade(g)}
+        onSocraticDefaultChange={(val) => setSocraticMode(val)}
+        onOpenUpgrade={() => handleOpenUpgrade()}
+        onSubscriptionUpdated={handleSubscriptionUpdated}
       />
 
     </div>

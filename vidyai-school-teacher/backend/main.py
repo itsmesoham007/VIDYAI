@@ -76,14 +76,18 @@ from models import (
     QuizAttemptRecordRequest,
     CustomExerciseSolveRequest,
     CustomExerciseSolveResponse,
-    BillingVerifyPaymentRequest
+    BillingVerifyPaymentRequest,
+    FeedbackRequest,
+    ShareChatRequest
 )
 from billing_service import (
     require_firebase_user,
+    verify_firebase_bearer_token,
     check_user_can_use_model,
     create_pro_checkout,
     verify_and_activate_pro,
     process_razorpay_webhook,
+    cancel_user_subscription,
     format_subscription_response,
 )
 from teacher_engine import teacher_engine
@@ -106,7 +110,14 @@ from portal_db import (
     record_quiz_attempt,
     get_quiz_attempts,
     get_portal_stats,
-    get_user_subscription
+    get_user_subscription,
+    save_user_feedback,
+    increment_usage_counter,
+    get_usage_today,
+    create_shared_link,
+    list_user_shared_links,
+    get_shared_link,
+    delete_user_shared_link
 )
 
 app = FastAPI(
@@ -218,7 +229,11 @@ def chat_endpoint(payload: ChatRequest, request: Request):
         else DEFAULT_GEMINI_MODEL
     )
     # CRITICAL Server-Side Pro Entitlement Check (returns HTTP 403 for non-Pro / unauthenticated)
-    check_user_can_use_model(requested_model, request.headers.get("authorization"))
+    _, auth_user = check_user_can_use_model(requested_model, request.headers.get("authorization"))
+    try:
+        increment_usage_counter(auth_user["uid"] if auth_user else "anonymous", "chat")
+    except Exception:
+        pass
 
     try:
         response = teacher_engine.generate_chat_reply(
@@ -232,7 +247,9 @@ def chat_endpoint(payload: ChatRequest, request: Request):
             model=requested_model,
             system_prompt_override=payload.system_prompt,
             board="GSEB",
-            medium="English"
+            medium="English",
+            personal_preferences=payload.personal_preferences,
+            enable_image_search=payload.enable_image_search if payload.enable_image_search is not None else True,
         )
         return response
     except HTTPException:
@@ -249,7 +266,11 @@ async def chat_stream_endpoint(payload: ChatRequest, request: Request):
         else DEFAULT_GEMINI_MODEL
     )
     # CRITICAL Server-Side Pro Entitlement Check before opening SSE stream
-    check_user_can_use_model(requested_model, request.headers.get("authorization"))
+    _, auth_user = check_user_can_use_model(requested_model, request.headers.get("authorization"))
+    try:
+        increment_usage_counter(auth_user["uid"] if auth_user else "anonymous", "chat")
+    except Exception:
+        pass
 
     try:
         async def event_generator():
@@ -265,10 +286,14 @@ async def chat_stream_endpoint(payload: ChatRequest, request: Request):
                     model=requested_model,
                     system_prompt_override=payload.system_prompt,
                     board="GSEB",
-                    medium="English"
+                    medium="English",
+                    personal_preferences=payload.personal_preferences,
+                    enable_image_search=payload.enable_image_search if payload.enable_image_search is not None else True,
                 ):
                     if event.get("type") == "meta":
                         yield f"data: {json.dumps({'meta': event['meta']})}\n\n"
+                    elif event.get("type") == "stats":
+                        yield f"data: {json.dumps({'stats': event['stats']})}\n\n"
                     elif event.get("type") == "chunk":
                         yield f"data: {json.dumps({'chunk': event['chunk']})}\n\n"
                 yield "data: [DONE]\n\n"
@@ -420,13 +445,18 @@ def trigger_model_tuning_dataset():
     }
 
 @app.post("/api/images/search", response_model=ImageSearchResponse)
-def search_images_endpoint(payload: ImageSearchRequest):
+def search_images_endpoint(payload: ImageSearchRequest, request: Request):
     """
     Searches Google Images via Serper.dev (SafeSearch strictly active for school students).
     Automatically falls back to Wikimedia Commons (and English Wikipedia) if SERPER_API_KEY
     is unset or quota is exceeded. Available to ALL users (Free and Pro).
     """
     try:
+        auth_user = verify_firebase_bearer_token(request.headers.get("authorization"))
+        try:
+            increment_usage_counter(auth_user["uid"] if auth_user else "anonymous", "image_search")
+        except Exception:
+            pass
         result = search_images(query=payload.query, num=payload.num)
         return ImageSearchResponse(**result)
     except Exception as e:
@@ -840,6 +870,100 @@ async def billing_razorpay_webhook(request: Request):
         signature_header=sig,
         event_id=event_id,
     )
+
+
+@app.post("/api/billing/cancel-subscription")
+def billing_cancel_subscription(request: Request):
+    """Cancels the signed-in user's Razorpay subscription and downgrades status."""
+    user = require_firebase_user(request.headers.get("authorization"))
+    return cancel_user_subscription(uid=user["uid"], email=user.get("email", ""))
+
+
+# ============================================================================
+# Settings: Usage Limits, Feedback & Public Shared Links Endpoints
+# ============================================================================
+
+@app.get("/api/usage")
+def get_usage_endpoint(request: Request):
+    """Returns today's chat and image search counts along with Free vs Pro limits."""
+    user = verify_firebase_bearer_token(request.headers.get("authorization"))
+    uid = user["uid"] if user else "anonymous"
+    is_pro = False
+    if user:
+        sub = get_user_subscription(user["uid"], user.get("email", ""))
+        is_pro = bool(sub.get("is_pro", False))
+    counts = get_usage_today(uid)
+    return {
+        "status": "success",
+        "is_pro": is_pro,
+        "day": counts["day"],
+        "chat_count": counts["chat_count"],
+        "chat_limit": None if is_pro else 50,
+        "image_search_count": counts["image_search_count"],
+        "image_search_limit": None if is_pro else 20,
+    }
+
+
+@app.post("/api/feedback")
+def submit_feedback_endpoint(payload: FeedbackRequest, request: Request):
+    """Saves student feedback (rating + category + message) into SQLite and logs it."""
+    user = verify_firebase_bearer_token(request.headers.get("authorization"))
+    saved = save_user_feedback(
+        message=payload.message,
+        rating=payload.rating,
+        category=payload.category or "general",
+        user_id=user["uid"] if user else "anonymous",
+        user_name=user.get("name", "") if user else "Guest Student",
+        user_email=user.get("email", "") if user else "",
+    )
+    print(f"[Feedback] rating={saved['rating']}/5 category={saved['category']} user={user['uid'] if user else 'guest'}: {saved['message'][:120]}")
+    return {"status": "success", "feedback": saved}
+
+
+@app.post("/api/shares")
+def create_share_endpoint(payload: ShareChatRequest, request: Request):
+    """Creates a public read-only link for one of the signed-in user's chats."""
+    user = require_firebase_user(request.headers.get("authorization"))
+    if not payload.messages:
+        raise HTTPException(status_code=400, detail="Cannot share an empty chat.")
+    record = create_shared_link(
+        user_id=user["uid"],
+        title=payload.title,
+        standard=payload.standard or "Standard 10",
+        subject=payload.subject or "",
+        messages=payload.messages,
+    )
+    return {"status": "success", "share": {**record, "path": f"/share/{record['id']}"}}
+
+
+@app.get("/api/shares")
+def list_shares_endpoint(request: Request):
+    """Lists all public links created by the signed-in user."""
+    user = require_firebase_user(request.headers.get("authorization"))
+    items = list_user_shared_links(user["uid"])
+    return {
+        "status": "success",
+        "shares": [{**item, "path": f"/share/{item['id']}"} for item in items],
+    }
+
+
+@app.get("/api/shares/{share_id}")
+def get_public_share_endpoint(share_id: str):
+    """Public read-only fetch for a shared chat link."""
+    record = get_shared_link(share_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Shared link not found or was revoked.")
+    return {"status": "success", "share": record}
+
+
+@app.delete("/api/shares/{share_id}")
+def delete_share_endpoint(share_id: str, request: Request):
+    """Revokes/deletes one of the signed-in user's public share links."""
+    user = require_firebase_user(request.headers.get("authorization"))
+    deleted = delete_user_shared_link(user["uid"], share_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Shared link not found.")
+    return {"status": "success", "deleted_id": share_id}
 
 
 # ============================================================================

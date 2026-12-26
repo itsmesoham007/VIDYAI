@@ -498,3 +498,28 @@ def process_razorpay_webhook(
         }
 
     return {"status": "ignored", "event": event_type}
+
+
+def cancel_user_subscription(uid: str, email: str = "") -> Dict[str, Any]:
+    """Cancels the authenticated user's Razorpay subscription (if active) and updates local status."""
+    sub = get_user_subscription(uid, email)
+    rzp_sub_id = str(sub.get("razorpay_subscription_id") or "").strip()
+
+    if rzp_sub_id and is_billing_configured():
+        try:
+            client, _ = get_razorpay_client()
+            client.subscription.cancel(rzp_sub_id)
+        except Exception as err:
+            print(f"[Billing] Razorpay cancel warning for {rzp_sub_id}: {err}")
+
+    updated = revoke_user_pro(
+        uid=uid,
+        subscription_status="cancelled",
+        razorpay_subscription_id=rzp_sub_id,
+    )
+    if not updated:
+        updated = sub
+    return {
+        "status": "cancelled",
+        "subscription": format_subscription_response(updated),
+    }

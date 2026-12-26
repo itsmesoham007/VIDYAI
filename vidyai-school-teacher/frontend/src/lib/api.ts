@@ -132,6 +132,13 @@ export interface ChatStreamMeta {
   action_type?: string | null;
 }
 
+export interface ChatStreamStats {
+  model_used?: string;
+  model_display_name?: string;
+  response_time_ms?: number;
+  token_count?: number;
+}
+
 export interface ChatMessage {
   role: 'user' | 'assistant' | 'system';
   content: string;
@@ -151,6 +158,8 @@ export interface ChatMessage {
   requested_model_display_name?: string;
   fallback_used?: boolean;
   fallback_reason?: string | null;
+  response_time_ms?: number;
+  token_count?: number;
 }
 
 export interface ChatResponse {
@@ -171,6 +180,29 @@ export interface ChatResponse {
   images?: ImageSearchResult[];
   image_search_query?: string;
   action_type?: string;
+  response_time_ms?: number;
+  token_count?: number;
+}
+
+export interface UsageStatsResponse {
+  status: string;
+  is_pro: boolean;
+  day: string;
+  chat_count: number;
+  chat_limit: number | null;
+  image_search_count: number;
+  image_search_limit: number | null;
+}
+
+export interface SharedChatLink {
+  id: string;
+  title: string;
+  standard: string;
+  subject: string;
+  message_count?: number;
+  messages?: ChatMessage[];
+  path: string;
+  created_at: string;
 }
 
 export interface GsebChapter {
@@ -497,7 +529,9 @@ export const api = {
     board: string = 'GSEB',
     medium: string = 'English',
     studentName?: string,
-    authToken?: string | null
+    authToken?: string | null,
+    personalPreferences?: Record<string, any> | null,
+    enableImageSearch: boolean = true
   ): Promise<ChatResponse> {
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -518,7 +552,9 @@ export const api = {
           system_prompt: systemPrompt,
           board,
           medium,
-          student_name: studentName
+          student_name: studentName,
+          personal_preferences: personalPreferences || undefined,
+          enable_image_search: enableImageSearch,
         })
       });
       if (res.status === 403) {
@@ -559,7 +595,10 @@ export const api = {
     medium: string = 'English',
     studentName?: string,
     onMeta?: (meta: ChatStreamMeta) => void,
-    authToken?: string | null
+    authToken?: string | null,
+    personalPreferences?: Record<string, any> | null,
+    enableImageSearch: boolean = true,
+    onStats?: (stats: ChatStreamStats) => void
   ): Promise<void> {
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -579,7 +618,9 @@ export const api = {
           model,
           board,
           medium,
-          student_name: studentName
+          student_name: studentName,
+          personal_preferences: personalPreferences || undefined,
+          enable_image_search: enableImageSearch,
         })
       });
 
@@ -628,6 +669,9 @@ export const api = {
               if (parsed.meta && onMeta) {
                 onMeta(parsed.meta);
               }
+              if (parsed.stats && onStats) {
+                onStats(parsed.stats);
+              }
               if (parsed.chunk) {
                 onChunk(parsed.chunk);
               }
@@ -663,11 +707,14 @@ export const api = {
       topic?: string;
       model?: string;
       authToken?: string | null;
+      personalPreferences?: Record<string, any> | null;
+      enableImageSearch?: boolean;
     },
     onChunk: (chunk: string) => void,
     onDone?: () => void,
     onError?: (err: any) => void,
-    onMeta?: (meta: ChatStreamMeta) => void
+    onMeta?: (meta: ChatStreamMeta) => void,
+    onStats?: (stats: ChatStreamStats) => void
   ): Promise<void> {
     return this.streamMessage(
       payload.messages,
@@ -684,7 +731,10 @@ export const api = {
       payload.medium || 'English',
       payload.student_name,
       onMeta,
-      payload.authToken
+      payload.authToken,
+      payload.personalPreferences,
+      payload.enableImageSearch ?? true,
+      onStats
     );
   },
 
@@ -713,6 +763,8 @@ export const api = {
     topic?: string;
     model?: string;
     authToken?: string | null;
+    personalPreferences?: Record<string, any> | null;
+    enableImageSearch?: boolean;
   }): Promise<ChatResponse> {
     return this.sendMessage(
       payload.messages,
@@ -726,7 +778,9 @@ export const api = {
       payload.board || 'GSEB',
       payload.medium || 'English',
       payload.student_name,
-      payload.authToken
+      payload.authToken,
+      payload.personalPreferences,
+      payload.enableImageSearch ?? true
     );
   },
 
@@ -1297,5 +1351,85 @@ export const api = {
     });
     if (!res.ok) throw new Error(`HTTP error ${res.status}`);
     return await res.json();
+  },
+
+  async cancelProSubscription(authToken: string): Promise<{ status: string; subscription: UserSubscription }> {
+    const res = await fetch(`${getApiBase()}/api/billing/cancel-subscription`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body?.detail || `Failed to cancel subscription (HTTP ${res.status})`);
+    }
+    return await res.json();
+  },
+
+  async getUsageStats(authToken?: string | null): Promise<UsageStatsResponse> {
+    const headers: Record<string, string> = {};
+    if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+    const res = await fetch(`${getApiBase()}/api/usage`, { headers, cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  },
+
+  async submitFeedback(
+    payload: { rating: number; category: string; message: string },
+    authToken?: string | null
+  ): Promise<{ status: string }> {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+    const res = await fetch(`${getApiBase()}/api/feedback`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body?.detail || `Failed to submit feedback (HTTP ${res.status})`);
+    }
+    return await res.json();
+  },
+
+  async createSharedLink(
+    authToken: string,
+    payload: { title: string; standard: string; subject: string; messages: ChatMessage[] }
+  ): Promise<{ status: string; share: SharedChatLink }> {
+    const res = await fetch(`${getApiBase()}/api/shares`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body?.detail || `Failed to create share link (HTTP ${res.status})`);
+    }
+    return await res.json();
+  },
+
+  async getSharedLinks(authToken: string): Promise<{ status: string; shares: SharedChatLink[] }> {
+    const res = await fetch(`${getApiBase()}/api/shares`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body?.detail || `Failed to load shared links (HTTP ${res.status})`);
+    }
+    return await res.json();
+  },
+
+  async getSharedLinkById(shareId: string): Promise<{ status: string; share: SharedChatLink }> {
+    const res = await fetch(`${getApiBase()}/api/shares/${encodeURIComponent(shareId)}`, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  },
+
+  async deleteSharedLink(authToken: string, shareId: string): Promise<boolean> {
+    const res = await fetch(`${getApiBase()}/api/shares/${encodeURIComponent(shareId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    return res.ok;
   }
 };
