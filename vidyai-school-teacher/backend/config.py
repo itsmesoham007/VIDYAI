@@ -29,6 +29,14 @@ MODEL_DISPLAY_NAMES: Dict[str, str] = {
     "gemini-4-carbon": "VidyAI Apex",
     "gemini-3.5-flash-lite": "VidyAI Spark",
 }
+FREE_GEMINI_MODELS: List[str] = [
+    "gemini-helium",
+    "gemini-3.5-flash-lite",
+]
+PRO_GEMINI_MODELS: List[str] = [
+    "gemini-4-neon",
+    "gemini-4-carbon",
+]
 GEMINI_CHAT_FALLBACK_ORDER: List[str] = [
     "gemini-helium",
     "gemini-3.5-flash-lite",
@@ -36,6 +44,22 @@ GEMINI_CHAT_FALLBACK_ORDER: List[str] = [
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
 GEMINI_FALLBACK_MODELS = ["gemini-helium", "gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemini-3-flash-preview"]
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "text-embedding-004")
+
+# Firebase Auth Verification (public project ID used as JWT audience)
+FIREBASE_PROJECT_ID = (
+    os.getenv("FIREBASE_PROJECT_ID")
+    or os.getenv("NEXT_PUBLIC_FIREBASE_PROJECT_ID")
+    or "vidyai-auth-5c38e"
+).strip()
+
+# VidyAI Pro Subscription & Razorpay Billing Config
+VIDYAI_PRO_PLAN_ID = os.getenv("RAZORPAY_PLAN_ID", "").strip() or "vidyai_pro_monthly"
+VIDYAI_PRO_PRICE_INR = 149
+VIDYAI_PRO_PRICE_PAISE = VIDYAI_PRO_PRICE_INR * 100
+RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "").strip()
+RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "").strip()
+RAZORPAY_PLAN_ID = os.getenv("RAZORPAY_PLAN_ID", "").strip()
+RAZORPAY_WEBHOOK_SECRET = os.getenv("RAZORPAY_WEBHOOK_SECRET", "").strip()
 HOST = os.getenv("HOST", "0.0.0.0")
 PORT = int(os.getenv("PORT", "8000"))
 CHROMA_DB_DIR = os.getenv("CHROMA_DB_DIR", str(root_dir / "backend" / "chroma_data"))

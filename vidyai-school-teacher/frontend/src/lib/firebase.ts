@@ -20,6 +20,11 @@ export interface VidyaUserProfile {
   selectedStandard: number | null;
   isGuest: boolean;
   provider: 'google' | 'password' | 'guest';
+  is_pro?: boolean;
+  plan_id?: string;
+  razorpay_subscription_id?: string;
+  pro_expires_at?: string | null;
+  subscription_status?: string;
 }
 
 const USER_PROFILE_STORAGE_KEY = 'vidyai_user_profile_v1';
@@ -165,7 +170,24 @@ export function buildProfileFromFirebaseUser(
     selectedStandard: preservedStandard,
     isGuest: false,
     provider: providerId,
+    is_pro: false,
+    plan_id: '',
+    razorpay_subscription_id: '',
+    pro_expires_at: null,
+    subscription_status: 'free',
   };
+}
+
+export async function getFirebaseIdToken(forceRefresh = false): Promise<string | null> {
+  if (!authInstance || !authInstance.currentUser) {
+    return null;
+  }
+  try {
+    return await authInstance.currentUser.getIdToken(forceRefresh);
+  } catch (err) {
+    console.warn('Could not retrieve Firebase ID token:', err);
+    return null;
+  }
 }
 
 export {

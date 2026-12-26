@@ -34,8 +34,11 @@ import {
   DEFAULT_GEMINI_MODEL,
   MODEL_STORAGE_KEY,
   isValidGeminiModel,
+  isProGeminiModel,
+  ProRequiredError,
   getModelLabel
 } from '@/lib/api';
+import { getFirebaseIdToken } from '@/lib/firebase';
 import { ModelSelector } from '@/components/ModelSelector';
 import { ChatSession } from '@/lib/chatHistory';
 import { GsebBooksModal } from '@/components/GsebBooksModal';
@@ -69,6 +72,8 @@ interface ChatWrapperProps {
   onOpenHintBar?: () => void;
   onOpenGradeModal?: () => void;
   onSaveNote?: (title: string, content: string, subject: string) => void;
+  isPro?: boolean;
+  onOpenUpgrade?: (lockedModelName?: string) => void;
 }
 
 export const ChatWrapper: React.FC<ChatWrapperProps> = ({
@@ -90,7 +95,9 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
   onOpenBooks,
   onOpenHintBar,
   onOpenGradeModal,
-  onSaveNote
+  onSaveNote,
+  isPro = false,
+  onOpenUpgrade
 }) => {
   // Session Configuration
   const [grade, setGrade] = useState<number>(initialGrade);
@@ -126,19 +133,31 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
   const abortControllerRef = useRef<boolean>(false);
   const streamMetaRef = useRef<ChatStreamMeta | null>(null);
 
-  // Restore saved Gemini model from localStorage after mount (SSR-safe)
+  // Restore saved VidyAI model from localStorage after mount; reset invalid values to VidyAI Nova
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(MODEL_STORAGE_KEY);
       if (isValidGeminiModel(saved)) {
-        setSelectedModel(saved);
+        if (!isPro && isProGeminiModel(saved)) {
+          setSelectedModel(DEFAULT_GEMINI_MODEL);
+          window.localStorage.setItem(MODEL_STORAGE_KEY, DEFAULT_GEMINI_MODEL);
+        } else {
+          setSelectedModel(saved);
+        }
+      } else {
+        setSelectedModel(DEFAULT_GEMINI_MODEL);
+        window.localStorage.setItem(MODEL_STORAGE_KEY, DEFAULT_GEMINI_MODEL);
       }
     } catch {
-      // ignore storage errors
+      setSelectedModel(DEFAULT_GEMINI_MODEL);
     }
-  }, []);
+  }, [isPro]);
 
   const handleModelChange = (nextModel: GeminiModelId) => {
+    if (!isPro && isProGeminiModel(nextModel)) {
+      onOpenUpgrade?.(getModelLabel(nextModel));
+      return;
+    }
     setSelectedModel(nextModel);
     try {
       window.localStorage.setItem(MODEL_STORAGE_KEY, nextModel);
@@ -378,6 +397,9 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
       }
     }, 10);
 
+    const authToken = await getFirebaseIdToken();
+    const requestModel: GeminiModelId = selectedModel;
+
     if (useStreaming) {
       let accumulated = '';
       await api.chatStream(
@@ -388,7 +410,8 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
           student_name: studentName,
           language,
           socratic_mode: socraticMode,
-          model: selectedModel,
+          model: requestModel,
+          authToken,
           board: 'GSEB',
           medium: 'English'
         },
@@ -406,10 +429,10 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
             content: accumulated,
             image_url: imgMatch ? imgMatch[2] : undefined,
             action_type: imgMatch ? 'generate_image' : undefined,
-            model_used: meta?.model_used || selectedModel,
-            model_display_name: getModelLabel(meta?.model_used || selectedModel, meta?.model_display_name),
-            requested_model: meta?.requested_model || selectedModel,
-            requested_model_display_name: getModelLabel(meta?.requested_model || selectedModel, meta?.requested_model_display_name),
+            model_used: meta?.model_used || requestModel,
+            model_display_name: getModelLabel(meta?.model_used || requestModel, meta?.model_display_name),
+            requested_model: meta?.requested_model || requestModel,
+            requested_model_display_name: getModelLabel(meta?.requested_model || requestModel, meta?.requested_model_display_name),
             fallback_used: Boolean(meta?.fallback_used),
             fallback_reason: meta?.fallback_reason || undefined
           };
@@ -441,6 +464,28 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
           }
         },
         async (error: any) => {
+          if (error instanceof ProRequiredError) {
+            setIsLoading(false);
+            setStreamingText('');
+            setStreamingMeta(null);
+            streamMetaRef.current = null;
+            setSelectedModel(DEFAULT_GEMINI_MODEL);
+            try {
+              window.localStorage.setItem(MODEL_STORAGE_KEY, DEFAULT_GEMINI_MODEL);
+            } catch {
+              // ignore
+            }
+            setMessages(prev => [
+              ...prev,
+              {
+                role: 'assistant',
+                content: `🔒 **${error.message}** — Please upgrade to **VidyAI Pro** to use ${getModelLabel(requestModel)}. I switched your selector back to **VidyAI Nova**.`
+              }
+            ]);
+            onOpenUpgrade?.(getModelLabel(requestModel));
+            return;
+          }
+
           console.warn('Stream failed or completed, falling back to standard chat:', error);
           try {
             const data = await api.chat({
@@ -450,7 +495,8 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
               student_name: studentName,
               language,
               socratic_mode: socraticMode,
-              model: selectedModel,
+              model: requestModel,
+              authToken,
               board: 'GSEB',
               medium: 'English'
             });
@@ -461,10 +507,10 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
               is_out_of_scope: data.is_out_of_scope,
               image_url: data.image_url,
               action_type: data.action_type,
-              model_used: data.model_used || selectedModel,
-              model_display_name: getModelLabel(data.model_used || selectedModel, data.model_display_name),
-              requested_model: data.requested_model || selectedModel,
-              requested_model_display_name: getModelLabel(data.requested_model || selectedModel, data.requested_model_display_name),
+              model_used: data.model_used || requestModel,
+              model_display_name: getModelLabel(data.model_used || requestModel, data.model_display_name),
+              requested_model: data.requested_model || requestModel,
+              requested_model_display_name: getModelLabel(data.requested_model || requestModel, data.requested_model_display_name),
               fallback_used: Boolean(data.fallback_used),
               fallback_reason: data.fallback_reason || undefined
             };
@@ -492,13 +538,30 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
               handleSpeakMessage(data.reply, nextHistory.length);
             }
           } catch (fallbackError: any) {
-            setMessages(prev => [
-              ...prev,
-              {
-                role: 'assistant',
-                content: `⚠️ We encountered an issue connecting to the GSEB AI Engine. Please check your internet connection or verify the Gemini API key.`
+            if (fallbackError instanceof ProRequiredError) {
+              setSelectedModel(DEFAULT_GEMINI_MODEL);
+              try {
+                window.localStorage.setItem(MODEL_STORAGE_KEY, DEFAULT_GEMINI_MODEL);
+              } catch {
+                // ignore
               }
-            ]);
+              setMessages(prev => [
+                ...prev,
+                {
+                  role: 'assistant',
+                  content: `🔒 **${fallbackError.message}** — Upgrade to **VidyAI Pro** to unlock ${getModelLabel(requestModel)}.`
+                }
+              ]);
+              onOpenUpgrade?.(getModelLabel(requestModel));
+            } else {
+              setMessages(prev => [
+                ...prev,
+                {
+                  role: 'assistant',
+                  content: `⚠️ We encountered an issue connecting to the VidyAI Engine. Please check your internet connection and try again.`
+                }
+              ]);
+            }
             setIsLoading(false);
             setStreamingText('');
             setStreamingMeta(null);
@@ -519,7 +582,8 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
           student_name: studentName,
           language,
           socratic_mode: socraticMode,
-          model: selectedModel,
+          model: requestModel,
+          authToken,
           board: 'GSEB',
           medium: 'English'
         });
@@ -530,10 +594,10 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
           is_out_of_scope: data.is_out_of_scope,
           image_url: data.image_url,
           action_type: data.action_type,
-          model_used: data.model_used || selectedModel,
-          model_display_name: getModelLabel(data.model_used || selectedModel, data.model_display_name),
-          requested_model: data.requested_model || selectedModel,
-          requested_model_display_name: getModelLabel(data.requested_model || selectedModel, data.requested_model_display_name),
+          model_used: data.model_used || requestModel,
+          model_display_name: getModelLabel(data.model_used || requestModel, data.model_display_name),
+          requested_model: data.requested_model || requestModel,
+          requested_model_display_name: getModelLabel(data.requested_model || requestModel, data.requested_model_display_name),
           fallback_used: Boolean(data.fallback_used),
           fallback_reason: data.fallback_reason || undefined
         };
@@ -557,13 +621,30 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
           handleSpeakMessage(data.reply, nextHistory.length);
         }
       } catch (err: any) {
-        setMessages(prev => [
-          ...prev,
-          {
-            role: 'assistant',
-            content: `⚠️ Failed to get answer. Error: ${err.message || 'Unknown network error'}`
+        if (err instanceof ProRequiredError) {
+          setSelectedModel(DEFAULT_GEMINI_MODEL);
+          try {
+            window.localStorage.setItem(MODEL_STORAGE_KEY, DEFAULT_GEMINI_MODEL);
+          } catch {
+            // ignore
           }
-        ]);
+          setMessages(prev => [
+            ...prev,
+            {
+              role: 'assistant',
+              content: `🔒 **${err.message}** — Please upgrade to **VidyAI Pro** to unlock ${getModelLabel(requestModel)}.`
+            }
+          ]);
+          onOpenUpgrade?.(getModelLabel(requestModel));
+        } else {
+          setMessages(prev => [
+            ...prev,
+            {
+              role: 'assistant',
+              content: `⚠️ Failed to get answer. Error: ${err.message || 'Unknown network error'}`
+            }
+          ]);
+        }
       } finally {
         setIsLoading(false);
       }
@@ -1047,6 +1128,8 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
               value={selectedModel}
               onChange={handleModelChange}
               disabled={isLoading}
+              isPro={isPro}
+              onRequirePro={(opt) => onOpenUpgrade?.(opt.label)}
             />
           </div>
 

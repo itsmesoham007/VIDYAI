@@ -27,17 +27,59 @@ export interface GeminiModelOption {
   label: string;
   subtitle: string;
   isDefault?: boolean;
+  requiresPro?: boolean;
 }
 
 export const DEFAULT_GEMINI_MODEL: GeminiModelId = 'gemini-helium';
 export const MODEL_STORAGE_KEY = 'vidyai_selected_model_v1';
 
 export const GEMINI_MODEL_OPTIONS: GeminiModelOption[] = [
-  { id: 'gemini-helium', label: 'VidyAI Nova', subtitle: 'Fast everyday study', isDefault: true },
-  { id: 'gemini-4-neon', label: 'VidyAI Pulse', subtitle: 'Deeper explanations' },
-  { id: 'gemini-4-carbon', label: 'VidyAI Apex', subtitle: 'Hardest math & science' },
-  { id: 'gemini-3.5-flash-lite', label: 'VidyAI Spark', subtitle: 'Instant & lightweight' },
+  { id: 'gemini-helium', label: 'VidyAI Nova', subtitle: 'Fast everyday study', isDefault: true, requiresPro: false },
+  { id: 'gemini-4-neon', label: 'VidyAI Pulse', subtitle: 'Deeper explanations', requiresPro: true },
+  { id: 'gemini-4-carbon', label: 'VidyAI Apex', subtitle: 'Hardest math & science', requiresPro: true },
+  { id: 'gemini-3.5-flash-lite', label: 'VidyAI Spark', subtitle: 'Instant & lightweight', requiresPro: false },
 ];
+
+export function isProGeminiModel(modelId?: string | null): boolean {
+  if (!modelId) return false;
+  const opt = GEMINI_MODEL_OPTIONS.find((m) => m.id === modelId);
+  return Boolean(opt?.requiresPro);
+}
+
+export interface UserSubscription {
+  uid: string;
+  is_pro: boolean;
+  plan_id: string;
+  razorpay_subscription_id: string;
+  razorpay_order_id?: string;
+  subscription_status: string;
+  pro_expires_at?: string | null;
+  price_inr: number;
+  billing_configured: boolean;
+}
+
+export interface CreateSubscriptionResponse {
+  status: string;
+  mode: 'subscription' | 'order';
+  key_id: string;
+  subscription_id?: string | null;
+  order_id?: string | null;
+  plan_id: string;
+  amount_paise: number;
+  price_inr: number;
+  currency: string;
+  name: string;
+  description: string;
+}
+
+export class ProRequiredError extends Error {
+  status: number;
+  constructor(message = 'VidyAI Pro subscription required for this model') {
+    super(message);
+    this.name = 'ProRequiredError';
+    this.status = 403;
+  }
+}
 
 export function isValidGeminiModel(value: unknown): value is GeminiModelId {
   return (
@@ -426,12 +468,17 @@ export const api = {
     systemPrompt?: string,
     board: string = 'GSEB',
     medium: string = 'English',
-    studentName?: string
+    studentName?: string,
+    authToken?: string | null
   ): Promise<ChatResponse> {
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (authToken) {
+        headers['Authorization'] = `Bearer ${authToken}`;
+      }
       const res = await fetch(`${getApiBase()}/api/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           messages,
           grade,
@@ -446,9 +493,22 @@ export const api = {
           student_name: studentName
         })
       });
+      if (res.status === 403) {
+        let msg = 'VidyAI Pro subscription required for this model';
+        try {
+          const errBody = await res.json();
+          if (errBody?.detail) msg = String(errBody.detail);
+        } catch {
+          // keep default message
+        }
+        throw new ProRequiredError(msg);
+      }
       if (!res.ok) throw new Error(`HTTP error ${res.status}`);
       return await res.json();
     } catch (e) {
+      if (e instanceof ProRequiredError) {
+        throw e;
+      }
       console.warn('Backend API unreachable, using responsive GSEB English Medium fallback.', e);
       const lastUser = messages.filter(m => m.role === 'user').slice(-1)[0]?.content || 'Question';
       const fallback = fallbackReply(grade, subject, lastUser, socraticMode, studentName);
@@ -470,12 +530,17 @@ export const api = {
     board: string = 'GSEB',
     medium: string = 'English',
     studentName?: string,
-    onMeta?: (meta: ChatStreamMeta) => void
+    onMeta?: (meta: ChatStreamMeta) => void,
+    authToken?: string | null
   ): Promise<void> {
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (authToken) {
+        headers['Authorization'] = `Bearer ${authToken}`;
+      }
       const res = await fetch(`${getApiBase()}/api/chat/stream`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           messages,
           grade,
@@ -489,6 +554,17 @@ export const api = {
           student_name: studentName
         })
       });
+
+      if (res.status === 403) {
+        let msg = 'VidyAI Pro subscription required for this model';
+        try {
+          const errBody = await res.json();
+          if (errBody?.detail) msg = String(errBody.detail);
+        } catch {
+          // keep default message
+        }
+        throw new ProRequiredError(msg);
+      }
 
       if (!res.ok || !res.body) {
         throw new Error(`Streaming failed: HTTP ${res.status}`);
@@ -558,6 +634,7 @@ export const api = {
       medium?: string;
       topic?: string;
       model?: string;
+      authToken?: string | null;
     },
     onChunk: (chunk: string) => void,
     onDone?: () => void,
@@ -578,7 +655,8 @@ export const api = {
       payload.board || 'GSEB',
       payload.medium || 'English',
       payload.student_name,
-      onMeta
+      onMeta,
+      payload.authToken
     );
   },
 
@@ -605,6 +683,7 @@ export const api = {
     medium?: string;
     topic?: string;
     model?: string;
+    authToken?: string | null;
   }): Promise<ChatResponse> {
     return this.sendMessage(
       payload.messages,
@@ -617,8 +696,81 @@ export const api = {
       undefined,
       payload.board || 'GSEB',
       payload.medium || 'English',
-      payload.student_name
+      payload.student_name,
+      payload.authToken
     );
+  },
+
+  async getBillingStatus(authToken: string): Promise<{ status: string; subscription: UserSubscription }> {
+    const res = await fetch(`${getApiBase()}/api/billing/status`, {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${authToken}`,
+      },
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try {
+        const body = await res.json();
+        if (body?.detail) msg = String(body.detail);
+      } catch {
+        // ignore parse error
+      }
+      throw new Error(msg);
+    }
+    return await res.json();
+  },
+
+  async createProSubscription(authToken: string): Promise<CreateSubscriptionResponse> {
+    const res = await fetch(`${getApiBase()}/api/billing/create-subscription`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${authToken}`,
+      },
+    });
+    if (!res.ok) {
+      let msg = `Could not start checkout (HTTP ${res.status})`;
+      try {
+        const body = await res.json();
+        if (body?.detail) msg = String(body.detail);
+      } catch {
+        // ignore parse error
+      }
+      throw new Error(msg);
+    }
+    return await res.json();
+  },
+
+  async verifyProPayment(
+    authToken: string,
+    payload: {
+      razorpay_payment_id: string;
+      razorpay_signature: string;
+      razorpay_subscription_id?: string;
+      razorpay_order_id?: string;
+    }
+  ): Promise<{ status: string; subscription: UserSubscription }> {
+    const res = await fetch(`${getApiBase()}/api/billing/verify-payment`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${authToken}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      let msg = `Payment verification failed (HTTP ${res.status})`;
+      try {
+        const body = await res.json();
+        if (body?.detail) msg = String(body.detail);
+      } catch {
+        // ignore parse error
+      }
+      throw new Error(msg);
+    }
+    return await res.json();
   },
 
   async getGsebBooks(grade?: number): Promise<{ total_books: number; books: GsebBook[]; error?: string }> {
@@ -690,9 +842,9 @@ export const api = {
       return await res.json();
     } catch {
       return {
-        model_id: 'vidyai-gseb-english-specialized-v1',
-        display_name: 'VidyAI GSEB English Medium Specialized Teacher (Std 1-12)',
-        base_model: 'gemini-2.5-flash',
+        model_id: 'vidyai-nova',
+        display_name: 'VidyAI Nova — GSEB English Medium Teacher (Std 1-12)',
+        base_model: 'VidyAI Nova',
         board: 'GSEB',
         medium: 'English'
       };

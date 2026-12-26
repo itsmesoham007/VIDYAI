@@ -117,6 +117,32 @@ def init_portal_db():
     );
 
     CREATE INDEX IF NOT EXISTS idx_wa_messages_wa_id ON whatsapp_messages(wa_id);
+
+    CREATE TABLE IF NOT EXISTS user_subscriptions (
+        uid TEXT PRIMARY KEY,
+        email TEXT DEFAULT '',
+        is_pro INTEGER NOT NULL DEFAULT 0,
+        plan_id TEXT DEFAULT '',
+        razorpay_subscription_id TEXT DEFAULT '',
+        razorpay_order_id TEXT DEFAULT '',
+        razorpay_payment_id TEXT DEFAULT '',
+        subscription_status TEXT DEFAULT 'free',
+        pro_expires_at TEXT,
+        created_at TEXT,
+        updated_at TEXT
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_user_subs_rzp_sub ON user_subscriptions(razorpay_subscription_id);
+    CREATE INDEX IF NOT EXISTS idx_user_subs_rzp_order ON user_subscriptions(razorpay_order_id);
+
+    CREATE TABLE IF NOT EXISTS billing_events (
+        event_id TEXT PRIMARY KEY,
+        event_type TEXT NOT NULL,
+        razorpay_subscription_id TEXT DEFAULT '',
+        uid TEXT DEFAULT '',
+        payload_json TEXT DEFAULT '{}',
+        created_at TEXT
+    );
     """)
 
     conn.commit()
@@ -754,4 +780,274 @@ def clear_whatsapp_conversation_history(wa_id: str):
     cursor.execute("DELETE FROM whatsapp_messages WHERE wa_id = ?", (str(wa_id).strip(),))
     conn.commit()
     conn.close()
+
+
+# ============================================================================
+# VIDYAI PRO SUBSCRIPTION STORAGE (Linked to Firebase UID)
+# ============================================================================
+
+def _utc_now_iso() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+def _parse_iso_utc(value: Optional[str]) -> Optional[datetime.datetime]:
+    if not value or not isinstance(value, str):
+        return None
+    try:
+        dt = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=datetime.timezone.utc)
+        return dt.astimezone(datetime.timezone.utc)
+    except Exception:
+        return None
+
+
+def _normalize_subscription_row(row: sqlite3.Row) -> Dict[str, Any]:
+    data = dict(row)
+    raw_is_pro = bool(data.get("is_pro", 0))
+    expires_at = data.get("pro_expires_at")
+    exp_dt = _parse_iso_utc(expires_at)
+    now_utc = datetime.datetime.now(datetime.timezone.utc)
+
+    # Enforce expiration automatically if pro_expires_at is set and in the past
+    is_expired = bool(raw_is_pro and exp_dt is not None and exp_dt <= now_utc)
+    if is_expired:
+        data["is_pro"] = False
+        if data.get("subscription_status") == "active":
+            data["subscription_status"] = "expired"
+    else:
+        data["is_pro"] = raw_is_pro
+
+    data["plan_id"] = data.get("plan_id") or ""
+    data["razorpay_subscription_id"] = data.get("razorpay_subscription_id") or ""
+    data["razorpay_order_id"] = data.get("razorpay_order_id") or ""
+    data["razorpay_payment_id"] = data.get("razorpay_payment_id") or ""
+    data["subscription_status"] = data.get("subscription_status") or ("active" if data["is_pro"] else "free")
+    return data
+
+
+def get_user_subscription(uid: str, email: str = "") -> Dict[str, Any]:
+    """Retrieves subscription state for a Firebase UID, defaulting new users to is_pro=False."""
+    clean_uid = str(uid or "").strip()
+    if not clean_uid:
+        return {
+            "uid": "",
+            "email": "",
+            "is_pro": False,
+            "plan_id": "",
+            "razorpay_subscription_id": "",
+            "razorpay_order_id": "",
+            "razorpay_payment_id": "",
+            "subscription_status": "free",
+            "pro_expires_at": None,
+        }
+
+    now_iso = _utc_now_iso()
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM user_subscriptions WHERE uid = ?", (clean_uid,))
+    row = cursor.fetchone()
+
+    if row is None:
+        cursor.execute("""
+            INSERT INTO user_subscriptions (
+                uid, email, is_pro, plan_id, razorpay_subscription_id, razorpay_order_id,
+                razorpay_payment_id, subscription_status, pro_expires_at, created_at, updated_at
+            ) VALUES (?, ?, 0, '', '', '', '', 'free', NULL, ?, ?)
+        """, (clean_uid, (email or "").strip(), now_iso, now_iso))
+        conn.commit()
+        cursor.execute("SELECT * FROM user_subscriptions WHERE uid = ?", (clean_uid,))
+        row = cursor.fetchone()
+    elif email and not (row["email"] or "").strip():
+        cursor.execute(
+            "UPDATE user_subscriptions SET email = ?, updated_at = ? WHERE uid = ?",
+            (email.strip(), now_iso, clean_uid)
+        )
+        conn.commit()
+        cursor.execute("SELECT * FROM user_subscriptions WHERE uid = ?", (clean_uid,))
+        row = cursor.fetchone()
+
+    sub = _normalize_subscription_row(row)
+
+    # Persist auto-expiry if it just elapsed
+    if bool(row["is_pro"]) and not sub["is_pro"]:
+        cursor.execute(
+            "UPDATE user_subscriptions SET is_pro = 0, subscription_status = 'expired', updated_at = ? WHERE uid = ?",
+            (now_iso, clean_uid)
+        )
+        conn.commit()
+
+    conn.close()
+    return sub
+
+
+def set_pending_razorpay_reference(
+    uid: str,
+    email: str = "",
+    plan_id: str = "",
+    razorpay_subscription_id: str = "",
+    razorpay_order_id: str = ""
+) -> Dict[str, Any]:
+    """Stores a newly created Razorpay subscription/order ID linked to a Firebase UID without granting Pro."""
+    get_user_subscription(uid, email)
+    now_iso = _utc_now_iso()
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT is_pro, subscription_status FROM user_subscriptions WHERE uid = ?", (uid,))
+    current = cursor.fetchone()
+    keep_status = current["subscription_status"] if (current and current["is_pro"]) else "pending"
+
+    updates = ["updated_at = ?", "subscription_status = ?"]
+    params: List[Any] = [now_iso, keep_status]
+    if email:
+        updates.append("email = ?")
+        params.append(email.strip())
+    if plan_id:
+        updates.append("plan_id = ?")
+        params.append(plan_id.strip())
+    if razorpay_subscription_id:
+        updates.append("razorpay_subscription_id = ?")
+        params.append(razorpay_subscription_id.strip())
+    if razorpay_order_id:
+        updates.append("razorpay_order_id = ?")
+        params.append(razorpay_order_id.strip())
+
+    params.append(uid)
+    cursor.execute(f"UPDATE user_subscriptions SET {', '.join(updates)} WHERE uid = ?", tuple(params))
+    conn.commit()
+    cursor.execute("SELECT * FROM user_subscriptions WHERE uid = ?", (uid,))
+    row = cursor.fetchone()
+    conn.close()
+    return _normalize_subscription_row(row)
+
+
+def get_subscription_by_razorpay_id(
+    razorpay_subscription_id: str = "",
+    razorpay_order_id: str = ""
+) -> Optional[Dict[str, Any]]:
+    """Looks up a subscription record by Razorpay subscription ID or order ID."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    row = None
+    if razorpay_subscription_id:
+        cursor.execute(
+            "SELECT * FROM user_subscriptions WHERE razorpay_subscription_id = ?",
+            (razorpay_subscription_id.strip(),)
+        )
+        row = cursor.fetchone()
+    if row is None and razorpay_order_id:
+        cursor.execute(
+            "SELECT * FROM user_subscriptions WHERE razorpay_order_id = ?",
+            (razorpay_order_id.strip(),)
+        )
+        row = cursor.fetchone()
+    conn.close()
+    return _normalize_subscription_row(row) if row else None
+
+
+def activate_user_pro(
+    uid: str,
+    email: str = "",
+    plan_id: str = "",
+    razorpay_subscription_id: str = "",
+    razorpay_order_id: str = "",
+    razorpay_payment_id: str = "",
+    pro_expires_at: Optional[str] = None
+) -> Dict[str, Any]:
+    """Marks a Firebase UID as VidyAI Pro active with expiry timestamp."""
+    get_user_subscription(uid, email)
+    now_utc = datetime.datetime.now(datetime.timezone.utc)
+    now_iso = now_utc.isoformat()
+    effective_expiry = pro_expires_at or (now_utc + datetime.timedelta(days=31)).isoformat()
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        UPDATE user_subscriptions
+        SET
+            email = COALESCE(NULLIF(?, ''), email),
+            is_pro = 1,
+            plan_id = COALESCE(NULLIF(?, ''), plan_id),
+            razorpay_subscription_id = COALESCE(NULLIF(?, ''), razorpay_subscription_id),
+            razorpay_order_id = COALESCE(NULLIF(?, ''), razorpay_order_id),
+            razorpay_payment_id = COALESCE(NULLIF(?, ''), razorpay_payment_id),
+            subscription_status = 'active',
+            pro_expires_at = ?,
+            updated_at = ?
+        WHERE uid = ?
+    """, (
+        (email or "").strip(),
+        (plan_id or "").strip(),
+        (razorpay_subscription_id or "").strip(),
+        (razorpay_order_id or "").strip(),
+        (razorpay_payment_id or "").strip(),
+        effective_expiry,
+        now_iso,
+        uid.strip()
+    ))
+    conn.commit()
+    cursor.execute("SELECT * FROM user_subscriptions WHERE uid = ?", (uid.strip(),))
+    row = cursor.fetchone()
+    conn.close()
+    return _normalize_subscription_row(row)
+
+
+def revoke_user_pro(
+    uid: str,
+    subscription_status: str = "cancelled",
+    razorpay_subscription_id: str = ""
+) -> Optional[Dict[str, Any]]:
+    """Revokes Pro access for a user (used on cancelled/halted webhooks)."""
+    clean_uid = (uid or "").strip()
+    if not clean_uid:
+        return None
+    now_iso = _utc_now_iso()
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT uid FROM user_subscriptions WHERE uid = ?", (clean_uid,))
+    if cursor.fetchone() is None:
+        conn.close()
+        return None
+
+    cursor.execute("""
+        UPDATE user_subscriptions
+        SET
+            is_pro = 0,
+            subscription_status = ?,
+            razorpay_subscription_id = COALESCE(NULLIF(?, ''), razorpay_subscription_id),
+            updated_at = ?
+        WHERE uid = ?
+    """, (subscription_status, (razorpay_subscription_id or "").strip(), now_iso, clean_uid))
+    conn.commit()
+    cursor.execute("SELECT * FROM user_subscriptions WHERE uid = ?", (clean_uid,))
+    row = cursor.fetchone()
+    conn.close()
+    return _normalize_subscription_row(row)
+
+
+def record_billing_event(
+    event_id: str,
+    event_type: str,
+    razorpay_subscription_id: str = "",
+    uid: str = "",
+    payload_json: str = "{}"
+) -> bool:
+    """Records a Razorpay webhook event ID. Returns False if it was already processed."""
+    clean_id = (event_id or "").strip()
+    if not clean_id:
+        return True
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("""
+            INSERT INTO billing_events (event_id, event_type, razorpay_subscription_id, uid, payload_json, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+        """, (clean_id, event_type, razorpay_subscription_id, uid, payload_json[:20000], _utc_now_iso()))
+        conn.commit()
+        return True
+    except sqlite3.IntegrityError:
+        return False
+    finally:
+        conn.close()
 

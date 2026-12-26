@@ -44,6 +44,8 @@ from config import (
     DEFAULT_GEMINI_MODEL,
     ALLOWED_GEMINI_MODELS,
     MODEL_DISPLAY_NAMES,
+    FREE_GEMINI_MODELS,
+    PRO_GEMINI_MODELS,
     get_grade_tier,
     get_subjects_for_grade,
     BOARD_NAME,
@@ -72,7 +74,16 @@ from models import (
     StudyNoteCreateRequest,
     QuizAttemptRecordRequest,
     CustomExerciseSolveRequest,
-    CustomExerciseSolveResponse
+    CustomExerciseSolveResponse,
+    BillingVerifyPaymentRequest
+)
+from billing_service import (
+    require_firebase_user,
+    check_user_can_use_model,
+    create_pro_checkout,
+    verify_and_activate_pro,
+    process_razorpay_webhook,
+    format_subscription_response,
 )
 from teacher_engine import teacher_engine, extract_image_subject, generate_educational_image_url
 from rag_pipeline import rag_pipeline
@@ -93,7 +104,8 @@ from portal_db import (
     toggle_pin_study_note,
     record_quiz_attempt,
     get_quiz_attempts,
-    get_portal_stats
+    get_portal_stats,
+    get_user_subscription
 )
 
 app = FastAPI(
@@ -155,7 +167,9 @@ def get_models():
                 "description": "Fast everyday study",
                 "is_default": True,
                 "supports_reasoning": True,
-                "is_specialized": False
+                "is_specialized": False,
+                "tier": "free",
+                "requires_pro": False
             },
             {
                 "id": "gemini-4-neon",
@@ -163,7 +177,9 @@ def get_models():
                 "description": "Deeper explanations",
                 "is_default": False,
                 "supports_reasoning": True,
-                "is_specialized": False
+                "is_specialized": False,
+                "tier": "pro",
+                "requires_pro": True
             },
             {
                 "id": "gemini-4-carbon",
@@ -171,7 +187,9 @@ def get_models():
                 "description": "Hardest math & science",
                 "is_default": False,
                 "supports_reasoning": True,
-                "is_specialized": False
+                "is_specialized": False,
+                "tier": "pro",
+                "requires_pro": True
             },
             {
                 "id": "gemini-3.5-flash-lite",
@@ -179,22 +197,29 @@ def get_models():
                 "description": "Instant & lightweight",
                 "is_default": False,
                 "supports_reasoning": False,
-                "is_specialized": False
+                "is_specialized": False,
+                "tier": "free",
+                "requires_pro": False
             }
         ],
         "allowed_models": ALLOWED_GEMINI_MODELS,
+        "free_models": FREE_GEMINI_MODELS,
+        "pro_models": PRO_GEMINI_MODELS,
         "backend_status": "connected" if teacher_engine.client else "simulation",
         "board_supported": "GSEB (Standards 1 to 12 English Medium ONLY)"
     }
 
 @app.post("/api/chat", response_model=ChatResponse)
-def chat_endpoint(payload: ChatRequest):
+def chat_endpoint(payload: ChatRequest, request: Request):
+    requested_model = (
+        payload.model.strip()
+        if isinstance(payload.model, str) and payload.model.strip() in ALLOWED_GEMINI_MODELS
+        else DEFAULT_GEMINI_MODEL
+    )
+    # CRITICAL Server-Side Pro Entitlement Check (returns HTTP 403 for non-Pro / unauthenticated)
+    check_user_can_use_model(requested_model, request.headers.get("authorization"))
+
     try:
-        requested_model = (
-            payload.model.strip()
-            if isinstance(payload.model, str) and payload.model.strip() in ALLOWED_GEMINI_MODELS
-            else DEFAULT_GEMINI_MODEL
-        )
         response = teacher_engine.generate_chat_reply(
             messages=payload.messages,
             grade=payload.grade,
@@ -209,19 +234,23 @@ def chat_endpoint(payload: ChatRequest):
             medium="English"
         )
         return response
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/chat/stream")
-async def chat_stream_endpoint(payload: ChatRequest):
+async def chat_stream_endpoint(payload: ChatRequest, request: Request):
     """Real-time token streaming wrapper for Gemini queries with model fallback metadata."""
-    try:
-        requested_model = (
-            payload.model.strip()
-            if isinstance(payload.model, str) and payload.model.strip() in ALLOWED_GEMINI_MODELS
-            else DEFAULT_GEMINI_MODEL
-        )
+    requested_model = (
+        payload.model.strip()
+        if isinstance(payload.model, str) and payload.model.strip() in ALLOWED_GEMINI_MODELS
+        else DEFAULT_GEMINI_MODEL
+    )
+    # CRITICAL Server-Side Pro Entitlement Check before opening SSE stream
+    check_user_can_use_model(requested_model, request.headers.get("authorization"))
 
+    try:
         async def event_generator():
             try:
                 for event in teacher_engine.generate_chat_reply_stream_with_meta(
@@ -254,6 +283,8 @@ async def chat_stream_endpoint(payload: ChatRequest):
                 "X-Requested-Model": requested_model
             }
         )
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -760,6 +791,59 @@ def portal_record_quiz(payload: QuizAttemptRecordRequest):
         return {"status": "success", "quiz_attempt": record}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+# ============================================================================
+# VidyAI Pro Subscription & Razorpay Billing Endpoints
+# ============================================================================
+
+@app.get("/api/billing/status")
+def billing_get_status(request: Request):
+    """Returns the signed-in user's VidyAI Pro subscription status linked to Firebase UID."""
+    user = require_firebase_user(request.headers.get("authorization"))
+    sub = get_user_subscription(user["uid"], user.get("email", ""))
+    return {
+        "status": "success",
+        "subscription": format_subscription_response(sub),
+    }
+
+
+@app.post("/api/billing/create-subscription")
+def billing_create_subscription(request: Request):
+    """Creates a Razorpay subscription (or ₹149 INR order fallback) for the authenticated user."""
+    user = require_firebase_user(request.headers.get("authorization"))
+    return create_pro_checkout(
+        uid=user["uid"],
+        email=user.get("email", ""),
+        name=user.get("name", ""),
+    )
+
+
+@app.post("/api/billing/verify-payment")
+def billing_verify_payment(payload: BillingVerifyPaymentRequest, request: Request):
+    """Verifies Razorpay HMAC-SHA256 signature and activates VidyAI Pro for the authenticated user."""
+    user = require_firebase_user(request.headers.get("authorization"))
+    return verify_and_activate_pro(
+        uid=user["uid"],
+        email=user.get("email", ""),
+        razorpay_payment_id=payload.razorpay_payment_id,
+        razorpay_signature=payload.razorpay_signature,
+        razorpay_subscription_id=payload.razorpay_subscription_id,
+        razorpay_order_id=payload.razorpay_order_id,
+    )
+
+
+@app.post("/api/billing/webhook")
+async def billing_razorpay_webhook(request: Request):
+    """Handles signed Razorpay subscription lifecycle webhooks."""
+    raw_body = await request.body()
+    sig = request.headers.get("x-razorpay-signature")
+    event_id = request.headers.get("x-razorpay-event-id")
+    return process_razorpay_webhook(
+        raw_body=raw_body,
+        signature_header=sig,
+        event_id=event_id,
+    )
+
 
 # ============================================================================
 # Meta WhatsApp Cloud API Webhook Endpoints

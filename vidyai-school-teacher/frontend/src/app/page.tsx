@@ -15,6 +15,7 @@ import {
   Bookmark,
   FileText,
   Award,
+  Crown,
   Heart,
   Code2,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ import { LoadingScreen } from '@/components/LoadingScreen';
 import { AuthScreen } from '@/components/AuthScreen';
 import { StandardSelectionScreen } from '@/components/StandardSelectionScreen';
 import { UserProfileBadge } from '@/components/UserProfileBadge';
+import { UpgradeProModal } from '@/components/UpgradeProModal';
 import { FlashcardsModal } from '@/components/FlashcardsModal';
 import { DoubtPhotoUpload } from '@/components/DoubtPhotoUpload';
 import { WhiteboardModal } from '@/components/WhiteboardModal';
@@ -34,7 +36,7 @@ import { StudentDashboard } from '@/components/StudentDashboard';
 import { StudyNotebook } from '@/components/StudyNotebook';
 import { GsebPapersHub } from '@/components/GsebPapersHub';
 import { TestCenter } from '@/components/TestCenter';
-import { api } from '@/lib/api';
+import { api, UserSubscription } from '@/lib/api';
 import { getCanonicalSubjectsForGrade, resolveCanonicalSubject } from '@/lib/subjects';
 import {
   auth,
@@ -45,6 +47,7 @@ import {
   loadSavedUserProfile,
   clearUserProfile,
   buildProfileFromFirebaseUser,
+  getFirebaseIdToken,
   VidyaUserProfile
 } from '@/lib/firebase';
 
@@ -65,6 +68,10 @@ export default function Home() {
   const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [needsStandardSelection, setNeedsStandardSelection] = useState<boolean>(false);
   const [studentName, setStudentName] = useState<string>('');
+  const [subscription, setSubscription] = useState<UserSubscription | null>(null);
+  const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState<boolean>(false);
+  const [upgradeLockedModel, setUpgradeLockedModel] = useState<string | undefined>(undefined);
+  const isPro = Boolean(subscription?.is_pro);
 
   // Focused study tool modals inside Chat & Tests
   const [isDoubtOpen, setIsDoubtOpen] = useState<boolean>(false);
@@ -321,8 +328,71 @@ export default function Home() {
     }
     clearUserProfile();
     setAuthUser(null);
+    setSubscription(null);
+    setIsUpgradeModalOpen(false);
+    setUpgradeLockedModel(undefined);
     setStudentName('');
     setNeedsStandardSelection(false);
+  };
+
+  // Sync live VidyAI Pro subscription status from backend for signed-in Firebase users
+  useEffect(() => {
+    let cancelled = false;
+    const syncSubscription = async () => {
+      if (!authUser || authUser.isGuest) {
+        setSubscription(null);
+        return;
+      }
+      const token = await getFirebaseIdToken();
+      if (!token || cancelled) return;
+      try {
+        const res = await api.getBillingStatus(token);
+        if (!cancelled && res?.subscription) {
+          setSubscription(res.subscription);
+          setAuthUser((prev) => {
+            if (!prev || prev.uid !== authUser.uid) return prev;
+            const updated: VidyaUserProfile = {
+              ...prev,
+              is_pro: res.subscription.is_pro,
+              plan_id: res.subscription.plan_id,
+              razorpay_subscription_id: res.subscription.razorpay_subscription_id,
+              pro_expires_at: res.subscription.pro_expires_at ?? null,
+              subscription_status: res.subscription.subscription_status,
+            };
+            saveUserProfile(updated);
+            return updated;
+          });
+        }
+      } catch (err) {
+        console.warn('Could not fetch subscription status:', err);
+      }
+    };
+    syncSubscription();
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser?.uid, authUser?.isGuest]);
+
+  const handleOpenUpgrade = (lockedModelName?: string) => {
+    setUpgradeLockedModel(lockedModelName);
+    setIsUpgradeModalOpen(true);
+  };
+
+  const handleSubscriptionUpdated = (nextSub: UserSubscription) => {
+    setSubscription(nextSub);
+    setAuthUser((prev) => {
+      if (!prev) return prev;
+      const updated: VidyaUserProfile = {
+        ...prev,
+        is_pro: nextSub.is_pro,
+        plan_id: nextSub.plan_id,
+        razorpay_subscription_id: nextSub.razorpay_subscription_id,
+        pro_expires_at: nextSub.pro_expires_at ?? null,
+        subscription_status: nextSub.subscription_status,
+      };
+      saveUserProfile(updated);
+      return updated;
+    });
   };
 
   // Smooth branded boot loading sequence (waits for auth check to settle without resetting progress)
@@ -702,8 +772,34 @@ export default function Home() {
             </div>
           </div>
 
-          {/* Sidebar Bottom: Compact Student Profile */}
-          <div className="p-3 border-t border-[#E5E3DC] bg-[#EFECE5]/80">
+          {/* Sidebar Bottom: Compact Student Profile & Upgrade Button */}
+          <div className="p-3 border-t border-[#E5E3DC] bg-[#EFECE5]/80 space-y-2.5">
+            {!isPro ? (
+              <button
+                type="button"
+                onClick={() => {
+                  handleOpenUpgrade();
+                  closeMobileSidebar();
+                }}
+                className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-[#C96442] to-[#D97706] hover:opacity-95 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition-all"
+              >
+                <Crown className="w-3.5 h-3.5" />
+                <span>Upgrade to VidyAI Pro</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  handleOpenUpgrade();
+                  closeMobileSidebar();
+                }}
+                className="w-full py-1.5 px-3 rounded-xl bg-amber-100/80 border border-amber-300/70 text-amber-900 text-[11px] font-bold flex items-center justify-center gap-1.5"
+              >
+                <Crown className="w-3.5 h-3.5 text-amber-600" />
+                <span>VidyAI Pro Active</span>
+              </button>
+            )}
+
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 {authUser.photoURL ? (
@@ -840,6 +936,28 @@ export default function Home() {
           </div>
 
           <div className="flex items-center gap-1.5 flex-shrink-0">
+            {!isPro ? (
+              <button
+                type="button"
+                onClick={() => handleOpenUpgrade()}
+                className="px-2.5 py-1.5 text-[11px] sm:text-xs font-bold rounded-xl bg-gradient-to-r from-amber-100 to-orange-100 text-amber-900 border border-amber-300/80 hover:from-amber-200 hover:to-orange-200 transition-colors flex items-center gap-1 shadow-2xs whitespace-nowrap"
+                title="Upgrade to VidyAI Pro"
+              >
+                <Crown className="w-3.5 h-3.5 text-amber-600" />
+                <span>Upgrade</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handleOpenUpgrade()}
+                className="px-2 py-1.5 text-[10px] sm:text-[11px] font-bold rounded-xl bg-amber-100 text-amber-900 border border-amber-300/80 flex items-center gap-1 whitespace-nowrap"
+                title="VidyAI Pro Active"
+              >
+                <Crown className="w-3 h-3 text-amber-600" />
+                <span>PRO</span>
+              </button>
+            )}
+
             <button
               onClick={() => setNeedsStandardSelection(true)}
               className="px-2.5 py-1.5 text-[11px] sm:text-xs font-bold rounded-xl bg-[#FBF0EB] text-[#C96442] border border-[#C96442]/20 hover:bg-[#F5E6DF] transition-colors flex items-center gap-1 shadow-2xs whitespace-nowrap"
@@ -873,6 +991,8 @@ export default function Home() {
             onOpenBooks={() => setViewMode('books')}
             onSaveNote={handleSaveToNotebook}
             onOpenGradeModal={() => setNeedsStandardSelection(true)}
+            isPro={isPro}
+            onOpenUpgrade={handleOpenUpgrade}
           />
         )}
 
@@ -953,7 +1073,7 @@ export default function Home() {
 
           {/* Right: Engine Badge */}
           <div className="flex items-center gap-2 text-[10px] text-[#8C827A]">
-            <span className="hidden md:inline">Google Gemini 3.1 & GSSTB RAG</span>
+            <span className="hidden md:inline">VidyAI Engine & GSSTB RAG</span>
             <span className="px-1.5 py-0.5 rounded bg-white border border-[#E5E3DC] font-mono font-bold text-[#6B6862] shadow-2xs">
               v2.5 PROD
             </span>
@@ -993,6 +1113,19 @@ export default function Home() {
         onClose={() => setIsFlashcardsOpen(false)}
         grade={grade}
         subject={subject}
+      />
+
+      <UpgradeProModal
+        isOpen={isUpgradeModalOpen}
+        onClose={() => {
+          setIsUpgradeModalOpen(false);
+          setUpgradeLockedModel(undefined);
+        }}
+        user={authUser}
+        subscription={subscription}
+        lockedModelName={upgradeLockedModel}
+        onSubscriptionUpdated={handleSubscriptionUpdated}
+        onRequireSignIn={handleSignOut}
       />
 
     </div>

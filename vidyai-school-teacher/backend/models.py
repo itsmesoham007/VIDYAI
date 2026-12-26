@@ -207,5 +207,25 @@ class CustomExerciseSolveResponse(BaseModel):
     creator_attribution: str = "VidyAI GSEB English Medium • Coded & crafted by Soham Rajpurohit"
 
 
+# --- VidyAI Pro Billing & Razorpay Subscription Schemas ---
+class BillingVerifyPaymentRequest(BaseModel):
+    razorpay_payment_id: str = Field(..., min_length=1, description="Razorpay payment ID returned by Checkout")
+    razorpay_signature: str = Field(..., min_length=1, description="Razorpay HMAC-SHA256 signature")
+    razorpay_subscription_id: Optional[str] = Field(default=None, description="Razorpay subscription ID (subscription mode)")
+    razorpay_order_id: Optional[str] = Field(default=None, description="Razorpay order ID (order fallback mode)")
+
+
+class UserSubscriptionPayload(BaseModel):
+    uid: str
+    is_pro: bool = False
+    plan_id: str = ""
+    razorpay_subscription_id: str = ""
+    razorpay_order_id: str = ""
+    subscription_status: str = "free"
+    pro_expires_at: Optional[str] = None
+    price_inr: int = 149
+    billing_configured: bool = False
+
+
 
 
