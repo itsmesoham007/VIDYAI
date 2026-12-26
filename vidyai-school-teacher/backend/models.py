@@ -30,6 +30,26 @@ class ChatRequest(BaseModel):
                 return cleaned
         return DEFAULT_GEMINI_MODEL
 
+class ImageSearchResult(BaseModel):
+    title: str = Field(default="")
+    image_url: str
+    thumbnail_url: str = Field(default="")
+    source: str = Field(default="")
+    link: str = Field(default="")
+
+
+class ImageSearchRequest(BaseModel):
+    query: str = Field(..., min_length=1, max_length=250, description="Google Image Search query")
+    num: int = Field(default=4, ge=1, le=12, description="Number of images to return (default 4)")
+
+
+class ImageSearchResponse(BaseModel):
+    success: bool = Field(default=True)
+    query: str
+    provider: str = Field(default="none")
+    images: List[ImageSearchResult] = Field(default_factory=list)
+
+
 class ChatResponse(BaseModel):
     reply: str
     suggested_followups: List[str] = Field(default_factory=list)
@@ -44,20 +64,10 @@ class ChatResponse(BaseModel):
     board: str = Field(default="GSEB")
     medium: str = Field(default="English")
     is_out_of_scope: bool = Field(default=False)
-    image_url: Optional[str] = Field(default=None, description="URL of generated educational illustration")
-    action_type: Optional[str] = Field(default=None, description="Action triggered, e.g. 'generate_image'")
-
-class ImageGenerationRequest(BaseModel):
-    subject: str = Field(..., description="Subject of the image (e.g. 'monkey', 'elephant', 'solar system')")
-    grade: Optional[int] = Field(default=10, ge=1, le=12)
-    subject_name: Optional[str] = Field(default="General Science")
-
-class ImageGenerationResponse(BaseModel):
-    status: str
-    subject: str
-    image_url: str
-    markdown_tag: str
-    description: Optional[str] = None
+    image_url: Optional[str] = Field(default=None, description="First image URL from real image search")
+    images: List[ImageSearchResult] = Field(default_factory=list, description="Real educational images from Google/Wikimedia search")
+    image_search_query: Optional[str] = Field(default=None, description="Clean search query used for images")
+    action_type: Optional[str] = Field(default=None, description="Action triggered, e.g. 'image_search'")
 
 class SocraticHintRequest(BaseModel):
     problem_text: str = Field(..., description="The homework question or problem statement")

@@ -16,6 +16,8 @@ services:
         value: 3.11.9
       - key: GEMINI_API_KEY
         sync: false # Set securely in Render Dashboard
+      - key: SERPER_API_KEY
+        sync: false # Set securely in Render Dashboard for Google Image Search (optional; falls back to Wikimedia Commons)
       - key: HOST
         value: 0.0.0.0
       - key: WHATSAPP_TOKEN

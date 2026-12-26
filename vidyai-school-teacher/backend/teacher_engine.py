@@ -99,6 +99,7 @@ def classify_gemini_error(err: Exception) -> Tuple[bool, str]:
     if any(k in msg for k in ("500", "internal")):
         return True, "temporary server error"
     return True, "temporarily unavailable"
+from image_search_service import extract_clean_image_query, search_images
 from models import (
     ChatMessage,
     ChatResponse,
@@ -237,12 +238,13 @@ def is_image_query(query: str) -> bool:
         return False
     q_lower = query.strip().lower()
     patterns = [
-        r'\b(make|create|generate|draw|show|display|paint|give me)\s+(me\s+)?(a\s+|an\s+)?(image|picture|photo|illustration|drawing|diagram|sketch|visual)\s+(of|about|for)\b',
-        r'\b(image|picture|photo|diagram|illustration|sketch)\s+(of|for)\s+([a-zA-Z0-9\s]{2,40})\b',
-        r'\b(draw|paint|illustrate|sketch)\s+(me\s+)?(a\s+|an\s+)?([a-zA-Z0-9\s]{2,40})\b',
-        r'^(make\s+image|generate\s+image|draw\s+image|show\s+image|create\s+image|draw)\s+',
-        r'^(picture|image|photo)\s+of\s+',
-        r'\bshow\s+me\s+(a\s+|an\s+)?(picture|image|photo|drawing|diagram)\s+of\b',
+        r'\b(make|create|generate|draw|show|display|paint|find|search|give me)\s+(me\s+)?(a\s+|an\s+|some\s+)?(real\s+)?(image|images|picture|pictures|photo|photos|pic|pics|illustration|drawing|diagram|sketch|visual|chart)s?\s+(of|about|for|showing)\b',
+        r'\b(image|images|picture|pictures|photo|photos|pic|pics|diagram|illustration|sketch)s?\s+(of|for|about)\s+([a-zA-Z0-9\s]{2,60})\b',
+        r'\b([a-zA-Z0-9\s]{2,40})\s+(labeled\s+|labelled\s+)?(diagram|picture|photo|image)\b',
+        r'\b(draw|paint|illustrate|sketch)\s+(me\s+)?(a\s+|an\s+)?([a-zA-Z0-9\s]{2,60})\b',
+        r'^(make\s+image|generate\s+image|create\s+image|draw\s+image|show\s+image|find\s+image|search\s+image|draw)\s+',
+        r'^(picture|image|photo|diagram)s?\s+of\s+',
+        r'\bshow\s+me\s+(a\s+|an\s+)?(picture|image|photo|drawing|diagram)s?\s+of\b',
         r'\b(can you\s+)?(draw|paint)\s+(me\s+)?(a\s+|an\s+)?([a-zA-Z0-9\s]+)\b'
     ]
     for pattern in patterns:
@@ -273,21 +275,14 @@ def is_creator_query(query: str) -> bool:
     return False
 
 def extract_image_subject(query: str) -> str:
-    """Extracts the subject of the requested image (e.g., 'make image of elephant' -> 'elephant')."""
+    """Extracts a clean visual search subject (e.g., 'make image of elephant' -> 'elephant')."""
     q_clean = query.strip()
-    q_clean = re.sub(r'^(can you\s+)?(please\s+)?(make|create|generate|draw|show|display|paint|give me)?\s*(me\s+)?(a\s+|an\s+)?(image|picture|photo|illustration|drawing|diagram|sketch|visual)?\s*(of|about|for)?\s*', '', q_clean, flags=re.I)
-    q_clean = re.sub(r'^(image|picture|photo|diagram|illustration|sketch)\s+(of|for)\s*', '', q_clean, flags=re.I)
+    q_clean = re.sub(r'^(can you\s+)?(could you\s+)?(please\s+)?(make|create|generate|draw|show|display|paint|find|search|give me)?\s*(me\s+)?(a\s+|an\s+)?(real\s+)?(image|picture|photo|illustration|drawing|diagram|sketch|visual)s?\s*(of|about|for|showing)?\s*', '', q_clean, flags=re.I)
+    q_clean = re.sub(r'^(image|picture|photo|diagram|illustration|sketch)s?\s+(of|for|about)\s*', '', q_clean, flags=re.I)
     q_clean = re.sub(r'^(draw|paint|illustrate|sketch)\s+(me\s+)?(an?\s+)?', '', q_clean, flags=re.I)
     q_clean = re.sub(r'^(a|an|the)\s+', '', q_clean, flags=re.I)
     q_clean = q_clean.strip(' .!?,')
-    return q_clean if q_clean else "nature"
-
-def generate_educational_image_url(subject: str) -> str:
-    """Generates an educational illustration URL using Pollinations AI image service."""
-    clean_sub = subject.strip()
-    prompt = f"educational clear colorful illustration of {clean_sub}, friendly textbook style, highly detailed, safe for school children"
-    encoded = urllib.parse.quote(prompt)
-    return f"https://image.pollinations.ai/prompt/{encoded}?width=800&height=500&nologo=true"
+    return q_clean if q_clean else "science"
 
 def safe_eval_math_expr(expr_str: str) -> Optional[float]:
     """Safely evaluates an arithmetic expression using Python's AST without eval()."""
@@ -567,32 +562,18 @@ class TeacherEngine:
                 is_out_of_scope=False
             )
 
+        searched_images: List[Dict[str, str]] = []
+        image_search_query: Optional[str] = None
         if is_image:
-            # Handle educational visual generation immediately with zero refusal
-            subj = extract_image_subject(last_user_query)
-            img_url = generate_educational_image_url(subj)
-            reply, followups = self._synthesize_image_response(
-                grade=grade,
-                subject=subject,
-                query=last_user_query,
-                student_name=student_name
-            )
-            return ChatResponse(
-                reply=reply,
-                suggested_followups=followups,
-                citations=[f"GSEB Standard {grade} {subject}: Educational Visual & Diagram Analysis"],
-                grade_tier=tier,
-                model_used=requested_model,
-                model_display_name=get_model_display_name(requested_model),
-                requested_model=requested_model,
-                requested_model_display_name=get_model_display_name(requested_model),
-                fallback_used=False,
-                board=board,
-                medium=medium,
-                is_out_of_scope=False,
-                image_url=img_url,
-                action_type="generate_image"
-            )
+            # Fetch up to 4 real educational images (Google via Serper -> Wikimedia Commons fallback)
+            # Works for ALL users (Free and Pro) with zero Gemini image model dependency.
+            image_search_query = extract_clean_image_query(last_user_query)
+            try:
+                search_res = search_images(image_search_query, num=4)
+                searched_images = search_res.get("images") or []
+            except Exception as img_err:
+                print(f"[Engine] Image search warning for {image_search_query!r}: {img_err}")
+                searched_images = []
 
         if is_math:
             # BYPASS ChromaDB RAG entirely for direct arithmetic & equations; keep quantitative subject if active
@@ -687,19 +668,14 @@ class TeacherEngine:
                 )
             elif is_image:
                 subj = extract_image_subject(last_user_query)
-                img_url = generate_educational_image_url(subj)
                 system_prompt += (
-                    f"\n\n### MANDATORY EDUCATIONAL VISUAL & IMAGE INSTRUCTION FOR STANDARD {grade}:\n"
-                    f"The student '{student_name or 'student'}' asked to see or generate an image of: '{subj}'.\n"
-                    f"YOU ARE FULLY ABLE TO PROVIDE IMAGES using our integrated AI Visual Generation system!\n"
-                    f"You MUST structure your response as follows:\n\n"
-                    f"1. Cheerful Teacher Greeting: Greet {student_name or 'the student'} warmly by name (e.g. 'Hello {student_name or 'superstar'}! 🌟 Here is a wonderful picture of an {subj} for you! 🎨')\n"
-                    f"2. Display the Image: Include this exact Markdown image tag at the top of your answer:\n"
-                    f"![{subj.title()}]({img_url})\n\n"
-                    f"3. Educational Description & Fascinating Facts: Explain 3-4 interesting educational facts, observations, and vocabulary words about '{subj}' suited for Standard {grade} students.\n"
-                    f"4. GSEB Curriculum Link: Relate '{subj}' to the Gujarat Board (GSEB) Standard {grade} syllabus (e.g. EVS, Science, or English lessons).\n"
-                    f"5. Guiding Question: Ask a thoughtful follow-up question to keep the student curious and engaged.\n"
-                    f"CRITICAL RULE: DO NOT apologize or claim you cannot make or show images! The image markdown tag above WILL render the picture live in the student's chat window!"
+                    f"\n\n### EDUCATIONAL IMAGE SEARCH DISPLAY INSTRUCTION FOR STANDARD {grade}:\n"
+                    f"The student '{student_name or 'student'}' asked to see a picture/diagram of: '{subj}'.\n"
+                    f"VidyAI is automatically displaying real reference photos/diagrams in a 2x2 image grid right above your explanation.\n"
+                    f"CRITICAL RULES:\n"
+                    f"- DO NOT include any markdown image tags (`![...](...)`) or URLs in your text response.\n"
+                    f"- DO NOT apologize or say you cannot show/generate images.\n"
+                    f"- Greet the student warmly, refer naturally to the images shown above, and give a clear, accurate GSEB Standard {grade} explanation with key labeled parts/facts, vocabulary, and one guiding question."
                 )
             elif is_greeting:
                 system_prompt += (
@@ -751,7 +727,11 @@ class TeacherEngine:
                             fallback_reason=first_fallback_reason if fallback_used else None,
                             board=board,
                             medium=medium,
-                            is_out_of_scope=False
+                            is_out_of_scope=False,
+                            image_url=(searched_images[0]["image_url"] if searched_images else None),
+                            images=searched_images,
+                            image_search_query=image_search_query,
+                            action_type=("image_search" if searched_images else None)
                         )
                 except Exception as e:
                     last_gemini_error = e
@@ -772,7 +752,7 @@ class TeacherEngine:
             model_tag = "VidyAI Math Solver"
         elif is_image:
             reply, followups = self._synthesize_image_response(grade=grade, subject=effective_subject, query=last_user_query, student_name=student_name)
-            model_tag = "VidyAI Visual Generator"
+            model_tag = "VidyAI Image Search"
         elif is_creative:
             reply, followups = self._synthesize_creative_response(grade=grade, subject=effective_subject, query=last_user_query, student_name=student_name)
             model_tag = "VidyAI Creative Writer"
@@ -803,7 +783,11 @@ class TeacherEngine:
             fallback_reason=first_fallback_reason or "temporarily unavailable",
             board=board,
             medium=medium,
-            is_out_of_scope=False
+            is_out_of_scope=False,
+            image_url=(searched_images[0]["image_url"] if searched_images else None),
+            images=searched_images,
+            image_search_query=image_search_query,
+            action_type=("image_search" if searched_images else None)
         )
 
     def generate_chat_reply_stream(
@@ -911,29 +895,17 @@ class TeacherEngine:
                 yield {"type": "chunk", "chunk": w + (" " if i < len(words) - 1 else "")}
             return
 
-        # Handle image generation immediately to prevent any model refusal
+        # Automatically search real educational images when the student asks for visuals
+        searched_images: List[Dict[str, str]] = []
+        image_search_query: Optional[str] = None
         if is_image:
-            yield {
-                "type": "meta",
-                "meta": {
-                    "requested_model": requested_model,
-                    "requested_model_display_name": get_model_display_name(requested_model),
-                    "model_used": requested_model,
-                    "model_display_name": get_model_display_name(requested_model),
-                    "fallback_used": False,
-                    "fallback_reason": None
-                }
-            }
-            full_response, _ = self._synthesize_image_response(
-                grade=grade,
-                subject=subject,
-                query=last_user_query,
-                student_name=student_name
-            )
-            words = full_response.split(" ")
-            for i, w in enumerate(words):
-                yield {"type": "chunk", "chunk": w + (" " if i < len(words) - 1 else "")}
-            return
+            image_search_query = extract_clean_image_query(last_user_query)
+            try:
+                search_res = search_images(image_search_query, num=4)
+                searched_images = search_res.get("images") or []
+            except Exception as img_err:
+                print(f"[Engine] Streaming image search warning for {image_search_query!r}: {img_err}")
+                searched_images = []
 
         if is_math:
             effective_subject = subject if subject and subject.lower().strip() in ("mathematics", "mathematics (standard)", "mathematics (basic)", "physics", "chemistry", "statistics", "elements of accounts", "elements of book keeping", "economics") else "Mathematics"
@@ -1014,19 +986,14 @@ class TeacherEngine:
                 )
             elif is_image:
                 subj = extract_image_subject(last_user_query)
-                img_url = generate_educational_image_url(subj)
                 system_prompt += (
-                    f"\n\n### MANDATORY EDUCATIONAL VISUAL & IMAGE INSTRUCTION FOR STANDARD {grade}:\n"
-                    f"The student '{student_name or 'student'}' asked to see or generate an image of: '{subj}'.\n"
-                    f"YOU ARE FULLY ABLE TO PROVIDE IMAGES using our integrated AI Visual Generation system!\n"
-                    f"You MUST structure your response as follows:\n\n"
-                    f"1. Cheerful Teacher Greeting: Greet {student_name or 'the student'} warmly by name (e.g. 'Hello {student_name or 'superstar'}! 🌟 Here is a wonderful picture of an {subj} for you! 🎨')\n"
-                    f"2. Display the Image: Include this exact Markdown image tag at the top of your answer:\n"
-                    f"![{subj.title()}]({img_url})\n\n"
-                    f"3. Educational Description & Fascinating Facts: Explain 3-4 interesting educational facts, observations, and vocabulary words about '{subj}' suited for Standard {grade} students.\n"
-                    f"4. GSEB Curriculum Link: Relate '{subj}' to the Gujarat Board (GSEB) Standard {grade} syllabus (e.g. EVS, Science, or English lessons).\n"
-                    f"5. Guiding Question: Ask a thoughtful follow-up question to keep the student curious and engaged.\n"
-                    f"CRITICAL RULE: DO NOT apologize or claim you cannot make or show images! The image markdown tag above WILL render the picture live in the student's chat window!"
+                    f"\n\n### EDUCATIONAL IMAGE SEARCH DISPLAY INSTRUCTION FOR STANDARD {grade}:\n"
+                    f"The student '{student_name or 'student'}' asked to see a picture/diagram of: '{subj}'.\n"
+                    f"VidyAI is automatically displaying real reference photos/diagrams in a 2x2 image grid right above your explanation.\n"
+                    f"CRITICAL RULES:\n"
+                    f"- DO NOT include any markdown image tags (`![...](...)`) or URLs in your text response.\n"
+                    f"- DO NOT apologize or say you cannot show/generate images.\n"
+                    f"- Greet the student warmly, refer naturally to the images shown above, and give a clear, accurate GSEB Standard {grade} explanation with key labeled parts/facts, vocabulary, and one guiding question."
                 )
             elif is_greeting:
                 system_prompt += (
@@ -1065,7 +1032,11 @@ class TeacherEngine:
                                         "model_used": target_model,
                                         "model_display_name": get_model_display_name(target_model),
                                         "fallback_used": fallback_used,
-                                        "fallback_reason": first_fallback_reason if fallback_used else None
+                                        "fallback_reason": first_fallback_reason if fallback_used else None,
+                                        "images": searched_images,
+                                        "image_search_query": image_search_query,
+                                        "image_url": (searched_images[0]["image_url"] if searched_images else None),
+                                        "action_type": ("image_search" if searched_images else None)
                                     }
                                 }
                             yielded_any = True
@@ -1095,7 +1066,11 @@ class TeacherEngine:
                     "model_used": "VidyAI Textbook Grounded",
                     "model_display_name": "VidyAI Textbook Grounded",
                     "fallback_used": True,
-                    "fallback_reason": first_fallback_reason or "temporarily unavailable"
+                    "fallback_reason": first_fallback_reason or "temporarily unavailable",
+                    "images": searched_images,
+                    "image_search_query": image_search_query,
+                    "image_url": (searched_images[0]["image_url"] if searched_images else None),
+                    "action_type": ("image_search" if searched_images else None)
                 }
             }
             if is_math:
@@ -1575,7 +1550,6 @@ class TeacherEngine:
     ) -> Tuple[str, List[str]]:
         clean_name = f" {student_name.strip()}" if (student_name and student_name.strip().lower() not in ["student", "scholar", "gseb student", "user", "guest", "none", "null", "undefined", "soham", "sohamrajpurohit", "rajpurohit"]) else ""
         subj = extract_image_subject(query)
-        img_url = generate_educational_image_url(subj)
         title = subj.title()
         subj_lower = subj.lower()
 
@@ -1678,8 +1652,7 @@ class TeacherEngine:
 
         if grade <= 5:
             reply = (
-                f"Hello{clean_name}! 🌟 Here is a colorful educational picture of **{title}** for you! 🎨{emoji}\n\n"
-                f"![{title}]({img_url})\n\n"
+                f"Hello{clean_name}! 🌟 Here are real educational pictures of **{title}** for you! {emoji}\n\n"
                 f"### 🔍 Fun Facts About {title}\n"
                 + "\n".join(facts) + "\n\n"
                 f"- **New Vocabulary**: {vocab}\n"
@@ -1688,8 +1661,7 @@ class TeacherEngine:
             )
         else:
             reply = (
-                f"Hello{clean_name}! 📘✨ Here is an educational illustration of **{title}** tailored for your Standard {grade} studies: 🎨{emoji}\n\n"
-                f"![{title}]({img_url})\n\n"
+                f"Hello{clean_name}! 📘✨ Here are real reference images of **{title}** tailored for your Standard {grade} studies: {emoji}\n\n"
                 f"### 🔍 Key Educational Observations\n"
                 + "\n".join(facts) + "\n\n"
                 f"### 📚 GSEB Curriculum Connection\n"

@@ -27,7 +27,7 @@ import {
   Layers,
   RotateCcw,
   LogOut,
-  Palette,
+  Search,
 } from 'lucide-react';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { AuthScreen } from '@/components/AuthScreen';
@@ -45,8 +45,8 @@ import { StudentDashboard } from '@/components/StudentDashboard';
 import { StudyNotebook } from '@/components/StudyNotebook';
 import { GsebPapersHub } from '@/components/GsebPapersHub';
 import { TestCenter } from '@/components/TestCenter';
-import { ImageCreator, ImageCreatorModal } from '@/components/ImageCreator';
-import { api, UserSubscription, GeneratedImageRecord } from '@/lib/api';
+import { ImageSearch, ImageSearchModal } from '@/components/ImageSearch';
+import { api, UserSubscription, ImageSearchResult } from '@/lib/api';
 import { getCanonicalSubjectsForGrade, resolveCanonicalSubject } from '@/lib/subjects';
 import {
   auth,
@@ -61,7 +61,7 @@ import {
   VidyaUserProfile
 } from '@/lib/firebase';
 
-export type PortalViewMode = 'chat' | 'books' | 'dashboard' | 'notebook' | 'papers' | 'test_center' | 'image_creator';
+export type PortalViewMode = 'chat' | 'books' | 'dashboard' | 'notebook' | 'papers' | 'test_center' | 'image_search';
 
 export default function Home() {
   const [viewMode, setViewMode] = useState<PortalViewMode>('chat');
@@ -88,7 +88,7 @@ export default function Home() {
   const [isHintBarOpen, setIsHintBarOpen] = useState<boolean>(false);
   const [isWhiteboardOpen, setIsWhiteboardOpen] = useState<boolean>(false);
   const [isFlashcardsOpen, setIsFlashcardsOpen] = useState<boolean>(false);
-  const [isImageCreatorModalOpen, setIsImageCreatorModalOpen] = useState<boolean>(false);
+  const [isImageSearchModalOpen, setIsImageSearchModalOpen] = useState<boolean>(false);
   const [isFormulaDrawerOpen, setIsFormulaDrawerOpen] = useState<boolean>(false);
   const [isSidebarToolsOpen, setIsSidebarToolsOpen] = useState<boolean>(false);
   const [avatarError, setAvatarError] = useState<boolean>(false);
@@ -589,30 +589,30 @@ export default function Home() {
     }
   };
 
-  const handleSendImageToChat = (image: GeneratedImageRecord, insertIntoActiveChat: boolean) => {
-    const safeAlt = image.prompt.replace(/[\[\]]/g, '').trim() || 'Generated Illustration';
-    const messageContent = `Here is an illustration of ${image.prompt} I created for you:\n\n![${safeAlt}](${image.image_url})`;
-
+  const handleAskAiAboutImage = (image: ImageSearchResult, insertIntoActiveChat: boolean) => {
+    const caption = `Here is a reference image of **${image.title || 'this topic'}** from *${image.source || 'web'}*.`;
     if (chatHistoryEngine) {
       if (!insertIntoActiveChat) {
         chatHistoryEngine.startNewConversation(`Standard ${grade}`, subject);
       }
       const updatedSession = chatHistoryEngine.addMessage(
         'assistant',
-        messageContent,
+        caption,
         `Standard ${grade}`,
         subject,
         {
           image_url: image.image_url,
-          action_type: 'image_creator',
+          images: [image],
+          image_search_query: image.title,
+          action_type: 'image_search',
         }
       );
       setChatSessions([...chatHistoryEngine.sessions]);
       setActiveSessionId(updatedSession.id);
       setActiveSession({ ...updatedSession });
     }
-    setChatInitialPrompt('');
-    setIsImageCreatorModalOpen(false);
+    setChatInitialPrompt(`Can you explain this image of "${image.title}" for GSEB Standard ${grade} ${subject}?`);
+    setIsImageSearchModalOpen(false);
     setViewMode('chat');
   };
 
@@ -805,26 +805,26 @@ export default function Home() {
                 <span>Formulas & Scratchpad</span>
               </button>
 
-              {/* Image Creator Button */}
+              {/* Image Search Button */}
               <button
                 type="button"
                 onClick={() => {
                   if (viewMode === 'chat') {
-                    setIsImageCreatorModalOpen(true);
+                    setIsImageSearchModalOpen(true);
                   } else {
-                    setViewMode('image_creator');
+                    setViewMode('image_search');
                   }
                   closeMobileSidebar();
                 }}
                 className={`w-full px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all flex items-center gap-1.5 ${
-                  viewMode === 'image_creator' || isImageCreatorModalOpen
+                  viewMode === 'image_search' || isImageSearchModalOpen
                     ? 'bg-[#C96442] border-[#C96442] text-white shadow-xs'
                     : 'bg-[#FAF9F5] hover:bg-[#F3F1EC] border-[#E5E3DC] text-[#1F1E1D]'
                 }`}
-                title="Create educational diagrams & illustrations"
+                title="Search real educational photos & labeled diagrams"
               >
-                <Palette className="w-3.5 h-3.5" />
-                <span>🎨 Image Creator</span>
+                <Search className="w-3.5 h-3.5" />
+                <span>Image Search</span>
               </button>
 
               {/* Expandable Tools Dropdown */}
@@ -1216,16 +1216,16 @@ export default function Home() {
 
           <button
             type="button"
-            onClick={() => setViewMode('image_creator')}
+            onClick={() => setViewMode('image_search')}
             className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-              viewMode === 'image_creator'
+              viewMode === 'image_search'
                 ? 'bg-[#C96442] text-white shadow-2xs'
                 : 'bg-[#FAF9F5] text-[#6B6862] hover:bg-[#F3F1EC] border border-[#E5E3DC]'
             }`}
-            title="AI Image Creator — Generate educational diagrams & illustrations"
+            title="Image Search — Real Google Images & labeled diagrams"
           >
-            <Palette className="w-3.5 h-3.5" />
-            <span>Image Creator</span>
+            <Search className="w-3.5 h-3.5" />
+            <span>Image Search</span>
           </button>
         </header>
 
@@ -1245,7 +1245,7 @@ export default function Home() {
             onSubjectChange={setSubject}
             onOpenDoubtUpload={() => setIsDoubtOpen(true)}
             onOpenHintBar={() => setIsHintBarOpen(true)}
-            onOpenImageCreator={() => setIsImageCreatorModalOpen(true)}
+            onOpenImageSearch={() => setIsImageSearchModalOpen(true)}
             onOpenWhiteboard={() => setIsWhiteboardOpen(true)}
             onOpenFlashcards={() => setIsFlashcardsOpen(true)}
             onOpenBooks={() => setViewMode('books')}
@@ -1312,17 +1312,12 @@ export default function Home() {
           />
         )}
 
-        {viewMode === 'image_creator' && (
-          <ImageCreator
+        {viewMode === 'image_search' && (
+          <ImageSearch
             grade={grade}
             subject={subject}
-            user={authUser}
-            isPro={isPro}
             mode="page"
-            onSaveToNotebook={handleSaveToNotebook}
-            onSendToChat={handleSendImageToChat}
-            onOpenUpgrade={handleOpenUpgrade}
-            onRequireSignIn={handleSignOut}
+            onAskAiAboutImage={handleAskAiAboutImage}
           />
         )}
 
@@ -1391,17 +1386,12 @@ export default function Home() {
         subject={subject}
       />
 
-      <ImageCreatorModal
-        isOpen={isImageCreatorModalOpen}
-        onClose={() => setIsImageCreatorModalOpen(false)}
+      <ImageSearchModal
+        isOpen={isImageSearchModalOpen}
+        onClose={() => setIsImageSearchModalOpen(false)}
         grade={grade}
         subject={subject}
-        user={authUser}
-        isPro={isPro}
-        onSaveToNotebook={handleSaveToNotebook}
-        onSendToChat={handleSendImageToChat}
-        onOpenUpgrade={handleOpenUpgrade}
-        onRequireSignIn={handleSignOut}
+        onAskAiAboutImage={handleAskAiAboutImage}
       />
 
       <UpgradeProModal

@@ -34,10 +34,9 @@ import requests
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Request, BackgroundTasks, Query
 from fastapi.responses import StreamingResponse, PlainTextResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 from typing import Optional
 import exercise_engine
-from api.image_creator import router as image_creator_router, STATIC_DIR as IMAGE_STATIC_DIR
+from image_search_service import search_images
 
 from config import (
     HOST,
@@ -69,8 +68,8 @@ from models import (
     FlashcardsResponse,
     ImageDoubtRequest,
     ImageDoubtResponse,
-    ImageGenerationRequest,
-    ImageGenerationResponse,
+    ImageSearchRequest,
+    ImageSearchResponse,
     StudentProfileRequest,
     ChapterMasteryUpdateRequest,
     StudyNoteCreateRequest,
@@ -87,7 +86,7 @@ from billing_service import (
     process_razorpay_webhook,
     format_subscription_response,
 )
-from teacher_engine import teacher_engine, extract_image_subject, generate_educational_image_url
+from teacher_engine import teacher_engine
 from rag_pipeline import rag_pipeline
 from gseb_downloader import download_all_gseb_books, get_gseb_books_list
 from specialized_model import (
@@ -132,14 +131,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# Mount generated educational images static directory
-IMAGE_STATIC_DIR.mkdir(parents=True, exist_ok=True)
-(IMAGE_STATIC_DIR / "generated_images").mkdir(parents=True, exist_ok=True)
-app.mount("/static", StaticFiles(directory=str(IMAGE_STATIC_DIR)), name="static")
-
-# Mount AI Image Creator router
-app.include_router(image_creator_router)
 
 @app.get("/")
 def root():
@@ -428,22 +419,18 @@ def trigger_model_tuning_dataset():
         "dataset_info": result
     }
 
-@app.get("/api/image/generate", response_model=ImageGenerationResponse)
-@app.post("/api/image/generate", response_model=ImageGenerationResponse)
-def generate_image_endpoint(subject: str = "monkey", grade: int = 10, subject_name: str = "Science"):
+@app.post("/api/images/search", response_model=ImageSearchResponse)
+def search_images_endpoint(payload: ImageSearchRequest):
     """
-    VidyAI Educational Image Generation Tool.
-    Generates high-definition, child-safe textbook illustrations for school topics.
+    Searches Google Images via Serper.dev (SafeSearch strictly active for school students).
+    Automatically falls back to Wikimedia Commons (and English Wikipedia) if SERPER_API_KEY
+    is unset or quota is exceeded. Available to ALL users (Free and Pro).
     """
-    clean_sub = extract_image_subject(subject)
-    img_url = generate_educational_image_url(clean_sub)
-    return ImageGenerationResponse(
-        status="success",
-        subject=clean_sub,
-        image_url=img_url,
-        markdown_tag=f"![{clean_sub.title()}]({img_url})",
-        description=f"Educational illustration of {clean_sub.title()} for GSEB Standard {grade} {subject_name}."
-    )
+    try:
+        result = search_images(query=payload.query, num=payload.num)
+        return ImageSearchResponse(**result)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Image search failed: {str(e)}")
 
 @app.post("/api/hint", response_model=SocraticHintResponse)
 def socratic_hint_endpoint(payload: SocraticHintRequest):

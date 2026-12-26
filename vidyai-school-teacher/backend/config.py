@@ -16,6 +16,7 @@ load_dotenv(override=True)
 
 # API Keys & Service Config
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+SERPER_API_KEY = os.getenv("SERPER_API_KEY", "").strip()
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 ALLOWED_GEMINI_MODELS: List[str] = [
     "gemini-helium",

@@ -15,7 +15,7 @@ import {
   ArrowUp,
   Bookmark,
   Info,
-  Palette
+  Search
 } from 'lucide-react';
 import {
   ChatMessage,
@@ -31,6 +31,7 @@ import {
 } from '@/lib/api';
 import { getFirebaseIdToken } from '@/lib/firebase';
 import { ModelSelector } from '@/components/ModelSelector';
+import { ChatImageGrid } from '@/components/ChatImageGrid';
 import { ChatSession } from '@/lib/chatHistory';
 import { GsebBooksModal } from '@/components/GsebBooksModal';
 import { FormulaDrawer } from '@/components/FormulaDrawer';
@@ -61,7 +62,7 @@ interface ChatWrapperProps {
   onOpenFlashcards?: () => void;
   onOpenBooks?: () => void;
   onOpenHintBar?: () => void;
-  onOpenImageCreator?: () => void;
+  onOpenImageSearch?: () => void;
   onOpenGradeModal?: () => void;
   onSaveNote?: (title: string, content: string, subject: string) => void;
   isFormulaDrawerOpen?: boolean;
@@ -88,7 +89,7 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
   onOpenFlashcards,
   onOpenBooks,
   onOpenHintBar,
-  onOpenImageCreator,
+  onOpenImageSearch,
   onOpenGradeModal,
   onSaveNote,
   isFormulaDrawerOpen: controlledFormulaDrawerOpen,
@@ -437,12 +438,15 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
         () => {
           const meta = streamMetaRef.current;
           setIsLoading(false);
+          const metaImages = meta?.images && meta.images.length > 0 ? meta.images : undefined;
           const imgMatch = accumulated.match(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/);
           const assistantMsg: ChatMessage = {
             role: 'assistant',
             content: accumulated,
-            image_url: imgMatch ? imgMatch[2] : undefined,
-            action_type: imgMatch ? 'generate_image' : undefined,
+            image_url: meta?.image_url || (metaImages ? metaImages[0].image_url : (imgMatch ? imgMatch[2] : undefined)),
+            images: metaImages,
+            image_search_query: meta?.image_search_query || undefined,
+            action_type: meta?.action_type || (metaImages ? 'image_search' : undefined),
             model_used: meta?.model_used || requestModel,
             model_display_name: getModelLabel(meta?.model_used || requestModel, meta?.model_display_name),
             requested_model: meta?.requested_model || requestModel,
@@ -463,6 +467,8 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
           onSaveMessage?.('assistant', accumulated, {
             subject: activeSubject,
             image_url: assistantMsg.image_url,
+            images: assistantMsg.images,
+            image_search_query: assistantMsg.image_search_query,
             action_type: assistantMsg.action_type,
             model_used: assistantMsg.model_used,
             model_display_name: assistantMsg.model_display_name,
@@ -520,6 +526,8 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
               grade_tier: data.grade_tier,
               is_out_of_scope: data.is_out_of_scope,
               image_url: data.image_url,
+              images: data.images && data.images.length > 0 ? data.images : undefined,
+              image_search_query: data.image_search_query,
               action_type: data.action_type,
               model_used: data.model_used || requestModel,
               model_display_name: getModelLabel(data.model_used || requestModel, data.model_display_name),
@@ -539,6 +547,8 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
               grade_tier: data.grade_tier,
               is_out_of_scope: data.is_out_of_scope,
               image_url: data.image_url,
+              images: assistantMsg.images,
+              image_search_query: assistantMsg.image_search_query,
               action_type: data.action_type,
               model_used: assistantMsg.model_used,
               model_display_name: assistantMsg.model_display_name,
@@ -607,6 +617,8 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
           grade_tier: data.grade_tier,
           is_out_of_scope: data.is_out_of_scope,
           image_url: data.image_url,
+          images: data.images && data.images.length > 0 ? data.images : undefined,
+          image_search_query: data.image_search_query,
           action_type: data.action_type,
           model_used: data.model_used || requestModel,
           model_display_name: getModelLabel(data.model_used || requestModel, data.model_display_name),
@@ -622,6 +634,8 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
           grade_tier: data.grade_tier,
           is_out_of_scope: data.is_out_of_scope,
           image_url: data.image_url,
+          images: assistantMsg.images,
+          image_search_query: assistantMsg.image_search_query,
           action_type: data.action_type,
           model_used: assistantMsg.model_used,
           model_display_name: assistantMsg.model_display_name,
@@ -822,6 +836,9 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
                           : 'bg-white text-[#1F1E1D] border border-[#E5E3DC] rounded-tl-sm shadow-xs'
                       }`}
                     >
+                      {!isUser && msg.images && msg.images.length > 0 && (
+                        <ChatImageGrid images={msg.images} query={msg.image_search_query} />
+                      )}
                       <MarkdownWithMath 
                         content={msg.content} 
                         latexAllowed={grade >= 6} 
@@ -906,6 +923,12 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
                     )}
                   </div>
                   <div className="rounded-2xl rounded-tl-sm px-5 py-4 text-[14.5px] max-w-2xl bg-white text-[#1F1E1D] border border-[#E5E3DC] shadow-xs">
+                    {streamingMeta?.images && streamingMeta.images.length > 0 && (
+                      <ChatImageGrid
+                        images={streamingMeta.images}
+                        query={streamingMeta.image_search_query || undefined}
+                      />
+                    )}
                     <MarkdownWithMath content={streamingText} latexAllowed={grade >= 6} />
                     <span className="inline-block w-2 h-4 bg-[#C96442] ml-1 animate-pulse align-middle" />
                   </div>
@@ -1010,15 +1033,15 @@ export const ChatWrapper: React.FC<ChatWrapperProps> = ({
                     <span className="hidden sm:inline text-[11px] font-medium">Whiteboard</span>
                   </button>
                 )}
-                {onOpenImageCreator && (
+                {onOpenImageSearch && (
                   <button
                     type="button"
-                    onClick={onOpenImageCreator}
+                    onClick={onOpenImageSearch}
                     className="inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[#6B6862] hover:text-[#C96442] hover:bg-[#FBF0EB] transition-colors"
-                    title="Create educational diagram or illustration with AI Image Creator"
+                    title="Search real educational photos & labeled diagrams"
                   >
-                    <Palette className="w-3.5 h-3.5 text-[#C96442]" />
-                    <span className="hidden sm:inline text-[11px] font-medium">Image Creator</span>
+                    <Search className="w-3.5 h-3.5 text-[#C96442]" />
+                    <span className="hidden sm:inline text-[11px] font-medium">Image Search</span>
                   </button>
                 )}
               </div>

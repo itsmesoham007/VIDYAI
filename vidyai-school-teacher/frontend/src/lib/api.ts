@@ -104,6 +104,21 @@ export function getModelLabel(modelId?: string, displayName?: string): string {
   return modelId;
 }
 
+export interface ImageSearchResult {
+  title: string;
+  image_url: string;
+  thumbnail_url: string;
+  source: string;
+  link: string;
+}
+
+export interface ImageSearchResponse {
+  success: boolean;
+  query: string;
+  provider: 'serper' | 'wikimedia' | 'wikipedia' | 'none' | string;
+  images: ImageSearchResult[];
+}
+
 export interface ChatStreamMeta {
   requested_model?: string;
   requested_model_display_name?: string;
@@ -111,6 +126,10 @@ export interface ChatStreamMeta {
   model_display_name?: string;
   fallback_used?: boolean;
   fallback_reason?: string | null;
+  images?: ImageSearchResult[];
+  image_search_query?: string | null;
+  image_url?: string | null;
+  action_type?: string | null;
 }
 
 export interface ChatMessage {
@@ -123,6 +142,8 @@ export interface ChatMessage {
   board?: string;
   medium?: string;
   image_url?: string;
+  images?: ImageSearchResult[];
+  image_search_query?: string;
   action_type?: string;
   model_used?: string;
   model_display_name?: string;
@@ -147,6 +168,8 @@ export interface ChatResponse {
   medium?: string;
   is_out_of_scope?: boolean;
   image_url?: string;
+  images?: ImageSearchResult[];
+  image_search_query?: string;
   action_type?: string;
 }
 
@@ -665,15 +688,16 @@ export const api = {
     );
   },
 
-  async generateImage(
-    subject: string,
-    grade: number = 10,
-    subjectName: string = 'Science'
-  ): Promise<{ status: string; subject: string; image_url: string; markdown_tag: string; description?: string }> {
-    const res = await fetch(
-      `${getApiBase()}/api/image/generate?subject=${encodeURIComponent(subject)}&grade=${grade}&subject_name=${encodeURIComponent(subjectName)}`
-    );
-    if (!res.ok) throw new Error('Failed to generate image');
+  async searchImages(query: string, num: number = 4): Promise<ImageSearchResponse> {
+    const res = await fetch(`${getApiBase()}/api/images/search`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, num }),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData?.detail || `Image search failed (HTTP ${res.status})`);
+    }
     return await res.json();
   },
 
@@ -1273,97 +1297,5 @@ export const api = {
     });
     if (!res.ok) throw new Error(`HTTP error ${res.status}`);
     return await res.json();
-  },
-
-  async getAiImageHistory(
-    authToken: string,
-    limit: number = 24
-  ): Promise<{ success: boolean; images: GeneratedImageRecord[]; quota: ImageCreatorQuota }> {
-    const res = await fetch(`${getApiBase()}/api/image-creator/history?limit=${encodeURIComponent(String(limit))}`, {
-      headers: {
-        Authorization: `Bearer ${authToken}`,
-      },
-      cache: 'no-store',
-    });
-    if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      throw new Error(errData?.detail || `Failed to load image history (HTTP ${res.status})`);
-    }
-    return await res.json();
-  },
-
-  async generateAiImage(
-    authToken: string,
-    payload: {
-      prompt: string;
-      style: ImageCreatorStyle;
-      aspect_ratio: ImageCreatorAspectRatio;
-      resolution: ImageCreatorResolution;
-    }
-  ): Promise<GenerateImageResponse> {
-    const res = await fetch(`${getApiBase()}/api/image-creator/generate`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${authToken}`,
-      },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      const errMsg =
-        errData?.error ||
-        errData?.detail ||
-        `Image generation failed (HTTP ${res.status})`;
-      const err = new Error(errMsg) as Error & { status?: number };
-      err.status = res.status;
-      throw err;
-    }
-    return await res.json();
-  },
-
-  async deleteAiImage(authToken: string, imageId: string): Promise<boolean> {
-    const res = await fetch(`${getApiBase()}/api/image-creator/history/${encodeURIComponent(imageId)}`, {
-      method: 'DELETE',
-      headers: {
-        Authorization: `Bearer ${authToken}`,
-      },
-    });
-    return res.ok;
   }
 };
-
-export type ImageCreatorStyle =
-  | 'scientific-diagram'
-  | 'textbook-illustration'
-  | 'historical'
-  | 'sketch'
-  | 'photo';
-
-export type ImageCreatorAspectRatio = '1:1' | '16:9' | '4:3';
-export type ImageCreatorResolution = '1K' | '2K' | '4K';
-
-export interface ImageCreatorQuota {
-  is_pro: boolean;
-  used_today: number;
-  daily_limit: number | null;
-  remaining_today: number | null;
-  unlimited: boolean;
-}
-
-export interface GeneratedImageRecord {
-  id: string;
-  user_id?: string;
-  prompt: string;
-  style: ImageCreatorStyle | string;
-  aspect_ratio: ImageCreatorAspectRatio | string;
-  resolution?: ImageCreatorResolution | string;
-  image_url: string;
-  model_used?: string;
-  created_at: string;
-}
-
-export interface GenerateImageResponse extends GeneratedImageRecord {
-  success: boolean;
-  quota: ImageCreatorQuota;
-}
